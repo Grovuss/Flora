@@ -814,6 +814,8 @@ export interface Badge {
   description: string | null;
   /** The experience that hands out this badge. */
   awardingUniverse?: { id: number; name: string; rootPlaceId: number };
+  /** How many players have it; Roblox includes this in most badge lists. */
+  statistics?: { winRatePercentage?: number; awardedCount?: number };
 }
 
 /** Badges, newest first, 100 at a time. */
@@ -1483,6 +1485,32 @@ export async function getBadge(badgeId: number): Promise<BadgeDetails> {
     icon: icons.get(badgeId),
   };
 }
+
+/* ---------- Badge rarity ---------- */
+
+/**
+ * Roblox's own rarity names and where they start, by the share of yesterday's
+ * players who earned the badge. Most common first.
+ */
+export const RARITIES = [
+  [90, 'Freebie'],
+  [80, 'Cake Walk'],
+  [50, 'Easy'],
+  [30, 'Moderate'],
+  [20, 'Challenging'],
+  [10, 'Hard'],
+  [5, 'Extreme'],
+  [1, 'Insane'],
+  [0, 'Impossible'],
+] as const;
+export type RarityLabel = (typeof RARITIES)[number][1];
+
+export const rarityLabel = (percent: number): RarityLabel =>
+  (RARITIES.find(([min]) => percent >= min) ?? RARITIES[RARITIES.length - 1])[1];
+
+/** Roblox sends rarity as a fraction (0.065 is 6.5%). */
+export const percentOf = (winRate: number | undefined) =>
+  typeof winRate === 'number' && Number.isFinite(winRate) ? winRate * 100 : undefined;
 
 /* ---------- Game pass pages ---------- */
 

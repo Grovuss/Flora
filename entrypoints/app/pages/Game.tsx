@@ -36,6 +36,7 @@ import {
   type GameSummary,
   type Server,
   type UserSummary,
+  rarityLabel,
 } from '@/utils/roblox';
 import { Avatar } from '../components/Avatar';
 import { GameTile, useFriendsByUniverse } from '../components/GameTile';
@@ -82,8 +83,8 @@ const genreOf = (g: GameDetails) => g.genre_l1 || (g.genre && g.genre !== 'All' 
 /** "8.1%", "0.6%", "<0.1%" */
 function formatRarity(r: number | null): string {
   if (r === null) return '';
-  if (r > 0 && r < 0.1) return '<0.1%';
-  return `${r < 10 ? r.toFixed(1) : Math.round(r)}%`;
+  const shown = r > 0 && r < 0.1 ? '<0.1%' : `${r < 10 ? r.toFixed(1) : Math.round(r)}%`;
+  return `${rarityLabel(r)} · ${shown}`;
 }
 
 export function Game({

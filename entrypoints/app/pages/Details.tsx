@@ -11,6 +11,7 @@ import {
   playUrl,
   setEventRsvp,
   type UserSummary,
+  rarityLabel,
 } from '@/utils/roblox';
 import { ConfirmDialog } from '../components/Bulk';
 import { Icon } from '../components/Icon';
@@ -78,7 +79,7 @@ export function BadgePage({ id, me }: { id: number; me: UserSummary | null | und
       </div>
       <Facts
         rows={[
-          ['Rarity', `${b.winRate < 0.1 ? b.winRate.toFixed(2) : b.winRate.toFixed(1)}% of players`],
+          ['Rarity', `${rarityLabel(b.winRate)} · ${b.winRate.toFixed(1)}%`],
           ['Won yesterday', formatNumber(b.pastDayAwardedCount)],
           ['Won ever', formatNumber(b.awardedCount)],
           ['Created', formatDate(b.created)],

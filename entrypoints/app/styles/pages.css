@@ -1016,3 +1016,62 @@ button.thought-edit[aria-expanded='true'] {
   align-items: center;
   gap: 4px;
 }
+
+.picker-image {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+
+.picker-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.picker-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.picker-filters .field {
+  width: auto;
+  max-width: 100%;
+}
+
+.picker-search {
+  flex: 1 1 180px;
+}
+
+.picker-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker-check input {
+  accent-color: var(--accent);
+}
+
+.picker-loading-text {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.section-edit .picker-list {
+  max-height: 420px;
+}

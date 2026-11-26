@@ -10,7 +10,7 @@ import { cleanNote } from './filter';
 export const SECTION_LIMITS = {
   showcase: 0,
   wearing: 0,
-  favoriteGames: 0,
+  favoriteGames: 8,
   rotation: 8,
   badges: 12,
   limiteds: 12,

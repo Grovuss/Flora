@@ -19,22 +19,29 @@ import {
   api,
   get,
   getBadge,
+  getBadgeAwardedDates,
+  getBadgeIcons,
   getCollectibles,
   getFavoriteGames,
   getGameCovers,
+  getGameIcons,
   getGames,
   getGroupIcons,
   getOutfits,
   getOutfitThumbnails,
   getUserBadges,
   getUserGames,
+  percentOf,
+  rarityLabel,
+  RARITIES,
+  type RarityLabel,
 } from '@/utils/roblox';
 import { useCart } from '../cart';
 import { CoverCard } from '../components/GameCard';
 import { Icon } from '../components/Icon';
 import { ItemCard } from '../components/ItemCard';
 import { Skeleton } from '../components/States';
-import { formatNumber } from '../format';
+import { formatDate, formatNumber } from '../format';
 import { useAsync, type AsyncState } from '../hooks';
 import { communityPath, to } from '../router';
 import { ShowcaseSection, WearingSection, skeletons } from './ProfileTabs';
@@ -55,7 +62,7 @@ const LABEL: Record<SectionType, string> = {
 const HINT: Record<SectionType, string> = {
   showcase: 'Games you made, or your favorites if you have none',
   wearing: 'What your avatar has on right now',
-  favoriteGames: 'Your Roblox favorites, newest first',
+  favoriteGames: 'Up to 8 games you pick, or your Roblox favorites',
   rotation: 'Up to 8 games you play a lot',
   badges: 'Up to 12 badges you earned',
   limiteds: 'Up to 12 of your limiteds',
@@ -307,7 +314,15 @@ function SectionView({
     case 'wearing':
       return <WearingSection userId={userId} />;
     case 'favoriteGames':
-      return <GamesSection title={LABEL.favoriteGames} userId={userId} isMe={isMe} />;
+      // Nothing picked: their Roblox favorites, newest first.
+      return (
+        <GamesSection
+          title={LABEL.favoriteGames}
+          userId={userId}
+          isMe={isMe}
+          ids={s.ids?.length ? s.ids : undefined}
+        />
+      );
     case 'rotation':
       return <GamesSection title={LABEL.rotation} userId={userId} isMe={isMe} ids={s.ids ?? []} />;
     case 'badges':
@@ -404,9 +419,7 @@ function BadgesSection({ ids, isMe }: { ids: number[]; isMe: boolean }) {
                 <span className="badge-icon">{b!.icon && <img src={b!.icon} alt="" loading="lazy" />}</span>
                 <span className="badge-name">{b!.name}</span>
                 {b!.game && <span className="badge-game">{b!.game.name}</span>}
-                <span className="badge-date">
-                  {b!.winRate < 1 ? `Rare · ${b!.winRate.toFixed(2)}%` : `${b!.winRate.toFixed(0)}% have it`}
-                </span>
+                <span className="badge-date">{rarity(b!.winRate)}</span>
               </a>
             ))}
           </div>
@@ -591,24 +604,74 @@ interface Choice {
   id: number;
   name: string;
   sub?: string;
+  /** A picture to tell things apart at a glance. */
+  image?: string;
+  /** A second line of facts, e.g. when you earned a badge and how rare it is. */
+  meta?: string;
+  /** For filtering and sorting: the game it's from, % of players who have it, when you got it. */
+  game?: string;
+  rarity?: number;
+  earned?: string;
+}
+
+/** "Insane · 3.2%", the way Roblox's badge pages put it. */
+export function rarity(percent: number | undefined): string | undefined {
+  if (percent === undefined || !Number.isFinite(percent)) return undefined;
+  const shown = percent === 0 ? '0' : percent < 10 ? percent.toFixed(1) : percent.toFixed(0);
+  return `${rarityLabel(percent)} · ${shown}%`;
 }
 
 /** What you can pin in each section, from your own account. */
 async function choicesFor(type: SectionType, userId: number): Promise<Choice[]> {
   switch (type) {
+    case 'favoriteGames':
     case 'rotation': {
       const [favs, made] = await Promise.all([
         getFavoriteGames(userId).catch(() => []),
         getUserGames(userId).catch(() => []),
       ]);
       const seen = new Set<number>();
-      return [...favs.map((g) => ({ g, sub: 'Favorite' })), ...made.map((g) => ({ g, sub: 'Yours' }))]
-        .filter(({ g }) => !seen.has(g.id) && seen.add(g.id))
-        .map(({ g, sub }) => ({ id: g.id, name: g.name, sub }));
+      const list = [
+        ...favs.map((g) => ({ g, sub: 'Favorite' })),
+        ...made.map((g) => ({ g, sub: 'Yours' })),
+      ].filter(({ g }) => !seen.has(g.id) && seen.add(g.id));
+      const icons = await getGameIcons(
+        list.map(({ g }) => g.id),
+        '150x150',
+      ).catch(() => new Map<number, string>());
+      return list.map(({ g, sub }) => ({ id: g.id, name: g.name, sub, image: icons.get(g.id) }));
     }
     case 'badges': {
-      const page = await getUserBadges(userId);
-      return page.items.map((b) => ({ id: b.id, name: b.name, sub: b.awardingUniverse?.name }));
+      // Up to 500 of your newest badges.
+      const badges = [];
+      let cursor: string | null = null;
+      for (let i = 0; i < 5; i++) {
+        const page = await getUserBadges(userId, cursor);
+        badges.push(...page.items);
+        cursor = page.next;
+        if (!cursor) break;
+      }
+      const ids = badges.map((b) => b.id);
+      const [icons, dates] = await Promise.all([
+        getBadgeIcons(ids).catch(() => new Map<number, string>()),
+        getBadgeAwardedDates(userId, ids).catch(() => new Map<number, string>()),
+      ]);
+      return badges.map((b) => {
+        const got = dates.get(b.id);
+        return {
+          id: b.id,
+          name: b.name,
+          sub: b.awardingUniverse?.name,
+          image: icons.get(b.id),
+          game: b.awardingUniverse?.name,
+          rarity: percentOf(b.statistics?.winRatePercentage),
+          earned: got,
+          meta:
+            [got ? `Earned ${formatDate(got)}` : null, rarity(percentOf(b.statistics?.winRatePercentage))]
+              .filter(Boolean)
+              .join(' · ') || undefined,
+        };
+      });
     }
     case 'limiteds':
     case 'forSale': {
@@ -637,6 +700,32 @@ async function choicesFor(type: SectionType, userId: number): Promise<Choice[]> 
   }
 }
 
+const LOADING: Partial<Record<SectionType, string>> = {
+  badges:
+    'Loading your badges, with when you earned each and how rare it is. Lots of badges can take a few seconds.',
+  limiteds: 'Loading your limiteds…',
+  forSale: 'Loading your limiteds…',
+  favoriteGames: 'Loading your games…',
+  rotation: 'Loading your games…',
+  communities: 'Loading your communities…',
+  outfits: 'Loading your outfits…',
+};
+
+type PickerSort = 'default' | 'oldest' | 'rarest' | 'common' | 'name';
+type RarityBand = 'all' | RarityLabel;
+
+const BANDS: { id: RarityBand; label: string; test: (p: number) => boolean }[] = [
+  { id: 'all', label: 'Any rarity', test: () => true },
+  ...RARITIES.map(([min, label], i) => {
+    const max = i === 0 ? Infinity : RARITIES[i - 1][0];
+    return {
+      id: label,
+      label: `${label} (${max === Infinity ? `${min}%+` : min === 0 ? `under ${max}%` : `${min} to ${max}%`})`,
+      test: (p: number) => p >= min && p < max,
+    };
+  }),
+];
+
 function Picker({
   type,
   userId,
@@ -652,19 +741,64 @@ function Picker({
 }) {
   const choices = useAsync(() => choicesFor(type, userId), [type, userId]);
   const [q, setQ] = useState('');
-  const shown = useMemo(() => {
-    const list = choices.data ?? [];
-    const t = q.trim().toLowerCase();
-    const match = t ? list.filter((c) => c.name.toLowerCase().includes(t)) : list;
-    // Picked ones first, in the order they were picked.
-    return [
-      ...picked.flatMap((id) => match.find((c) => c.id === id) ?? []),
-      ...match.filter((c) => !picked.includes(c.id)),
-    ];
-  }, [choices.data, q, picked]);
-  const full = picked.length >= limit;
+  const [game, setGame] = useState('');
+  const [band, setBand] = useState<RarityBand>('all');
+  const [sort, setSort] = useState<PickerSort>('default');
+  const [onlyPicked, setOnlyPicked] = useState(false);
 
-  if (choices.loading) return <Skeleton height={160} />;
+  const list = choices.data ?? [];
+  const hasGames = list.some((c) => c.game);
+  const hasRarity = list.some((c) => c.rarity !== undefined);
+  const hasEarned = list.some((c) => c.earned);
+
+  /** Games with how many choices each, most first. */
+  const games = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const c of list) if (c.game) count.set(c.game, (count.get(c.game) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  }, [list]);
+
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    const test = BANDS.find((b) => b.id === band)!.test;
+    const match = list.filter(
+      (c) =>
+        (!t || c.name.toLowerCase().includes(t) || c.game?.toLowerCase().includes(t)) &&
+        (!game || c.game === game) &&
+        (band === 'all' || (c.rarity !== undefined && test(c.rarity))) &&
+        (!onlyPicked || picked.includes(c.id)),
+    );
+    const time = (c: Choice) => (c.earned ? Date.parse(c.earned) : 0);
+    const rare = (c: Choice) => c.rarity ?? Infinity;
+    switch (sort) {
+      case 'oldest':
+        return [...match].sort((a, b) => time(a) - time(b));
+      case 'rarest':
+        return [...match].sort((a, b) => rare(a) - rare(b));
+      case 'common':
+        return [...match].sort((a, b) => (b.rarity ?? -1) - (a.rarity ?? -1));
+      case 'name':
+        return [...match].sort((a, b) => a.name.localeCompare(b.name));
+      default:
+        // Picked ones first, in the order they were picked.
+        return [
+          ...picked.flatMap((id) => match.find((c) => c.id === id) ?? []),
+          ...match.filter((c) => !picked.includes(c.id)),
+        ];
+    }
+  }, [list, q, game, band, sort, onlyPicked, picked]);
+  const full = picked.length >= limit;
+  const filtered = !!q.trim() || !!game || band !== 'all' || onlyPicked;
+
+  if (choices.loading)
+    return (
+      <div className="picker picker-loading" role="status">
+        <span className="picker-loading-text">{LOADING[type] ?? 'Loading…'}</span>
+        <Skeleton height={52} />
+        <Skeleton height={52} />
+        <Skeleton height={52} />
+      </div>
+    );
   if (choices.error)
     return (
       <p className="tab-note">
@@ -673,40 +807,93 @@ function Picker({
           : "Roblox didn't send these back."}
       </p>
     );
-  if (!choices.data!.length) return <p className="tab-note">Nothing to pick from yet.</p>;
+  if (!list.length) return <p className="tab-note">Nothing to pick from yet.</p>;
 
   return (
     <div className="picker">
-      <input
-        className="field"
-        type="search"
-        aria-label="Filter"
-        placeholder="Filter"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <ul className="picker-list">
-        {shown.map((c) => {
-          const on = picked.includes(c.id);
-          return (
-            <li key={c.id}>
-              <label className={`picker-row${!on && full ? ' is-off' : ''}`}>
-                <input
-                  type="checkbox"
-                  checked={on}
-                  disabled={!on && full}
-                  onChange={() => onChange(on ? picked.filter((id) => id !== c.id) : [...picked, c.id])}
-                />
-                <span className="picker-text">
-                  <span className="picker-name">{c.name}</span>
-                  {c.sub && <span className="muted small">{c.sub}</span>}
-                </span>
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="picker-filters">
+        <input
+          className="field picker-search"
+          type="search"
+          aria-label="Search by name"
+          placeholder={hasGames ? 'Search badges or games' : 'Search'}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        {hasGames && (
+          <select className="field" aria-label="Game" value={game} onChange={(e) => setGame(e.target.value)}>
+            <option value="">All games</option>
+            {games.map(([g, n]) => (
+              <option key={g} value={g}>
+                {g} ({n})
+              </option>
+            ))}
+          </select>
+        )}
+        {hasRarity && (
+          <select
+            className="field"
+            aria-label="Rarity"
+            value={band}
+            onChange={(e) => setBand(e.target.value as RarityBand)}
+          >
+            {BANDS.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.label}
+              </option>
+            ))}
+          </select>
+        )}
+        <select
+          className="field"
+          aria-label="Sort"
+          value={sort}
+          onChange={(e) => setSort(e.target.value as PickerSort)}
+        >
+          <option value="default">{hasEarned ? 'Newest earned' : 'Picked first'}</option>
+          {hasEarned && <option value="oldest">Oldest earned</option>}
+          {hasRarity && <option value="rarest">Rarest first</option>}
+          {hasRarity && <option value="common">Most common first</option>}
+          <option value="name">Name, A to Z</option>
+        </select>
+        <label className="picker-check">
+          <input type="checkbox" checked={onlyPicked} onChange={(e) => setOnlyPicked(e.target.checked)} />
+          Picked only
+        </label>
+      </div>
+      {shown.length === 0 ? (
+        <p className="tab-note">Nothing matches these filters.</p>
+      ) : (
+        <ul className="picker-list">
+          {shown.map((c) => {
+            const on = picked.includes(c.id);
+            return (
+              <li key={c.id}>
+                <label className={`picker-row${!on && full ? ' is-off' : ''}`}>
+                  <input
+                    type="checkbox"
+                    checked={on}
+                    disabled={!on && full}
+                    onChange={() => onChange(on ? picked.filter((id) => id !== c.id) : [...picked, c.id])}
+                  />
+                  {c.image !== undefined && (
+                    <span className="picker-image">
+                      {c.image && <img src={c.image} alt="" loading="lazy" />}
+                    </span>
+                  )}
+                  <span className="picker-text">
+                    <span className="picker-name">{c.name}</span>
+                    {c.sub && <span className="muted small">{c.sub}</span>}
+                    {c.meta && <span className="picker-meta">{c.meta}</span>}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       <span className="muted small">
+        {filtered ? `Showing ${shown.length} of ${list.length} · ` : ''}
         {picked.length} of {limit} picked{full ? ': uncheck one to pick another' : ''}
       </span>
     </div>
