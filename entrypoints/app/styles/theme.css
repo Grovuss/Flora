@@ -1,0 +1,55 @@
+/*
+ * Flora's default color scheme.
+ *
+ * Every color in the app comes from these tokens, so a custom theme only has
+ * to override them (e.g. on :root[data-theme="..."]). The accent greens are
+ * sampled from the Flora logo; neutrals are tinted toward the same green.
+ */
+
+:root {
+  color-scheme: dark;
+  --font: 'Nunito', system-ui, -apple-system, 'Segoe UI', sans-serif;
+
+  /* Ground and surfaces */
+  --bg: #131513;
+  --surface: #191c19;
+  --surface-2: #202420;
+  --surface-3: #2a2f2a;
+  --border: #262a25;
+  --border-strong: #343a33;
+
+  /* Text */
+  --text: #eef1ea;
+  --text-muted: #9ba597;
+  --text-faint: #6f786b;
+
+  /* Accent (logo greens) */
+  --accent: #6cb317;
+  --accent-hover: #75b825;
+  --accent-strong: #539d11;
+  --accent-soft: rgb(108 179 23 / 0.14);
+  --accent-text: #8fd13f;
+  --on-accent: #0f1d03;
+
+  /* Presence */
+  --status-online: #4fb0f2;
+  --status-ingame: #6cb317;
+  --status-studio: #f0a23b;
+
+  --skeleton: #1f231f;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+
+  --radius-sm: 8px;
+  --radius: 14px;
+  --radius-lg: 22px;
+
+  /* Spacing scale (4px base) */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+}

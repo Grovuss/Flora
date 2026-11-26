@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "flora-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+
+  "vars": {
+    // Public. The secret is set with `npx wrangler secret put ROBLOX_CLIENT_SECRET`, never here.
+    "ROBLOX_CLIENT_ID": "7973698252304942457",
+    // Extension pages allowed to call the API (comma separated).
+    "EXTENSION_ORIGINS": "chrome-extension://depickoblehkpifokkeeolpgflgjemdc"
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "flora",
+      // From `npx wrangler d1 create flora` (26 Nov 2026).
+      "database_id": "cb535487-1e61-4576-be6a-69efdca75f37",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  "durable_objects": {
+    "bindings": [{ "name": "HUB", "class_name": "Hub" }]
+  },
+
+  // Free accounts can only use SQLite-backed Durable Objects.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Hub"] }]
+}
