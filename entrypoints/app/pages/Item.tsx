@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { addOwned, getItemModel, getItems, getOwnedItems, itemKey, type CachedItem } from '@/utils/itemCache';
+import { addOwned, getItems, getOwnedItems, itemKey, type CachedItem } from '@/utils/itemCache';
 import {
   buyResale,
   getBundlesWith,
@@ -9,7 +9,7 @@ import {
   getSimilarItems,
   type Reseller,
 } from '@/utils/itemPage';
-import { buyItem, sellsOriginals } from '@/utils/avatar';
+import { buyItem, getAvatarRules, getMyAvatar, renderLook, sellsOriginals } from '@/utils/avatar';
 import { getRobux, type UserSummary } from '@/utils/roblox';
 import { communityPath, profilePath, to } from '../router';
 import { useAsync, useTitle } from '../hooks';
@@ -17,10 +17,9 @@ import { ConfirmDialog } from '../components/Bulk';
 import { AddToCartButton } from '../cart';
 import { Icon } from '../components/Icon';
 import { ItemCard, limitedLabel, Price } from '../components/ItemCard';
-import { Model3D } from '../components/Model3D';
 import { PriceChart } from '../components/PriceChart';
 import { ErrorState, Skeleton } from '../components/States';
-import { canWear } from './Avatar';
+import { canWear, partsToWear, wearAssets } from './Avatar';
 
 const date = (iso?: string) =>
   iso
@@ -49,7 +48,8 @@ export function Item({
   const [copy, setCopy] = useState<Reseller | null>(null);
   const [resaleTick, setResaleTick] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
-  const [show3d, setShow3d] = useState(true);
+  /** Showing you wearing it in the preview. Never saved to your avatar. */
+  const [trying, setTrying] = useState(false);
   useTitle(page.data?.item.name ?? 'Item');
 
   useEffect(() => {
@@ -67,10 +67,13 @@ export function Item({
   }, [me?.id, key]);
   const owned = ownedNow || !!page.data?.owned || !!ownedList.data;
 
-  const model = useAsync(
-    async () => (item?.itemType === 'Asset' ? getItemModel(item.key) : null),
-    [item?.key],
-  );
+  const tryOn = useAsync(async () => {
+    if (!trying || !item || !me) return null;
+    const [look, rules, add] = await Promise.all([getMyAvatar(), getAvatarRules(), partsToWear(item)]);
+    if (!add.length) return null;
+    return renderLook({ ...look, assets: wearAssets(look.assets, add, rules) }, rules, '2d');
+  }, [trying, item?.key, me?.id]);
+  useEffect(() => setTrying(false), [key]);
   const resale = useAsync(async () => (item?.limited ? getResaleData(item) : null), [item?.key]);
   const resellers = useAsync(async () => (item?.limited ? getResellers(item) : []), [item?.key, resaleTick]);
   const similar = useAsync(async () => (item ? getSimilarItems(item) : []), [item?.key]);
@@ -150,23 +153,20 @@ export function Item({
 
       <div className="item-top">
         <div className="item-preview">
-          {show3d && model.data ? (
-            <Model3D manifest={model.data} label={item.name} poster={item.thumb} />
+          {trying ? (
+            tryOn.data ? (
+              <img src={tryOn.data} alt={`You wearing ${item.name}`} />
+            ) : (
+              <span className="model3d-note">
+                {tryOn.loading ? 'Putting it on you…' : "Roblox couldn't draw you wearing this."}
+              </span>
+            )
           ) : item.thumb ? (
             <img src={item.thumb} alt={item.name} />
           ) : (
-            <span className="model3d-note">{model.loading ? 'Loading…' : 'No picture'}</span>
+            <span className="model3d-note">No picture</span>
           )}
-          {model.data && (
-            <div className="studio-views">
-              <button aria-pressed={show3d} onClick={() => setShow3d(true)}>
-                3D
-              </button>
-              <button aria-pressed={!show3d} onClick={() => setShow3d(false)}>
-                Picture
-              </button>
-            </div>
-          )}
+          {trying && <span className="try-on-note">Preview only. Your avatar isn't changed.</span>}
         </div>
 
         <div className="item-info">
@@ -226,9 +226,18 @@ export function Item({
           <div className="item-actions">
             {action}
             {!owned && <AddToCartButton item={item} />}
+            {wearable && me && (
+              <button
+                className="button button-quiet"
+                aria-pressed={trying}
+                onClick={() => setTrying(!trying)}
+              >
+                {trying ? 'Take off' : 'Try on'}
+              </button>
+            )}
             {wearable && (
               <a className="button button-quiet" href={to(`/my/avatar?tryOn=${item.key}`)}>
-                Try on
+                Open in Dress up
               </a>
             )}
           </div>

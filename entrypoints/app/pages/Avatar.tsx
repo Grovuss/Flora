@@ -127,6 +127,41 @@ const MY_CATEGORIES: Category[] = [
   { id: 'makeup', label: 'Eyebrows & makeup', types: [76, 77, 88, 89, 90] },
 ];
 
+/** Puts items on, taking off whatever Roblox wouldn't allow alongside them. */
+export function wearAssets(assets: WornAsset[], add: WornAsset[], rules: AvatarRules): WornAsset[] {
+  let out = assets.filter((a) => !add.some((b) => b.id === a.id));
+  for (const a of add) {
+    // A dynamic head replaces the classic head and face, and the other way round.
+    if (a.assetType === 79) out = out.filter((x) => ![17, 18, 79].includes(x.assetType));
+    if (a.assetType === 17 || a.assetType === 18) out = out.filter((x) => x.assetType !== 79);
+    if (ACCESSORIES.has(a.assetType)) {
+      const acc = out.filter((x) => ACCESSORIES.has(x.assetType));
+      if (acc.length >= ACCESSORY_LIMIT) {
+        const drop = new Set(acc.slice(0, acc.length - ACCESSORY_LIMIT + 1).map((x) => x.id));
+        out = out.filter((x) => !drop.has(x.id));
+      }
+    } else {
+      const max = rules.maxPerType.get(a.assetType) || 1;
+      const same = out.filter((x) => x.assetType === a.assetType);
+      if (same.length >= max) {
+        const drop = new Set(same.slice(0, same.length - max + 1).map((x) => x.id));
+        out = out.filter((x) => !drop.has(x.id));
+      }
+    }
+    out.push(a);
+  }
+  return out;
+}
+
+/** What an item puts on you: itself, or a bundle's wearable parts. */
+export async function partsToWear(item: CachedItem): Promise<WornAsset[]> {
+  if (item.itemType !== 'Bundle') return item.assetType ? [{ id: item.id, assetType: item.assetType }] : [];
+  const parts = await getItems(await getBundleParts(item.id));
+  return [...parts.values()]
+    .filter((p) => p.assetType && SLOT[p.assetType])
+    .map((p) => ({ id: p.id, assetType: p.assetType! }));
+}
+
 /** True when Flora can put the item on you (asset types above, or body, shoe and head bundles). */
 export const canWear = (i: CachedItem) =>
   i.itemType === 'Bundle' ? WEARABLE_BUNDLES.includes(i.bundleType ?? 0) : !!SLOT[i.assetType ?? 0];
@@ -412,31 +447,7 @@ function Studio({ me, initial, rules }: { me: UserSummary; initial: AvatarLook; 
   const canReset = !sameLook(look, resetTo);
   const reset = () => canReset && apply(resetTo);
 
-  /** Puts items on, taking off whatever Roblox wouldn't allow alongside them. */
-  const wear = (assets: WornAsset[], add: WornAsset[]): WornAsset[] => {
-    let out = assets.filter((a) => !add.some((b) => b.id === a.id));
-    for (const a of add) {
-      // A dynamic head replaces the classic head and face, and the other way round.
-      if (a.assetType === 79) out = out.filter((x) => ![17, 18, 79].includes(x.assetType));
-      if (a.assetType === 17 || a.assetType === 18) out = out.filter((x) => x.assetType !== 79);
-      if (ACCESSORIES.has(a.assetType)) {
-        const acc = out.filter((x) => ACCESSORIES.has(x.assetType));
-        if (acc.length >= ACCESSORY_LIMIT) {
-          const drop = new Set(acc.slice(0, acc.length - ACCESSORY_LIMIT + 1).map((x) => x.id));
-          out = out.filter((x) => !drop.has(x.id));
-        }
-      } else {
-        const max = rules.maxPerType.get(a.assetType) || 1;
-        const same = out.filter((x) => x.assetType === a.assetType);
-        if (same.length >= max) {
-          const drop = new Set(same.slice(0, same.length - max + 1).map((x) => x.id));
-          out = out.filter((x) => !drop.has(x.id));
-        }
-      }
-      out.push(a);
-    }
-    return out;
-  };
+  const wear = (assets: WornAsset[], add: WornAsset[]) => wearAssets(assets, add, rules);
 
   const isWorn = (i: CachedItem) =>
     i.itemType === 'Bundle'
