@@ -175,6 +175,11 @@ export function ProfileActions({ myId, userId, name }: { myId: number; userId: n
   return (
     <>
       {friendButton()}
+      {friendship === 'Friends' && (
+        <a className="button button-quiet" href={`#/chat/${userId}`}>
+          Message
+        </a>
+      )}
       {followButton()}
       <div className="menu-wrap" ref={menuRef}>
         <button

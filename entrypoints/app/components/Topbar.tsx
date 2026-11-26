@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useChatWatch } from '../chatWatch';
 import { getHeadshots, getInbox, getRobux, robloxUrl, type UserSummary } from '@/utils/roblox';
 import { formatCompact, formatNumber } from '../format';
 import { useAsync } from '../hooks';
@@ -179,6 +180,7 @@ export function Topbar({
   const layout = usePrefs().topbar;
   const editing = useTopbarEditing();
   const drag = useBarDrag(TOPBAR_LABELS);
+  const chatUnread = useChatWatch().unread;
   const inbox = useLive(() => (me ? getInbox() : Promise.resolve(null)), me?.id);
 
   const item = (id: TopbarItem) => {
@@ -212,7 +214,12 @@ export function Topbar({
       case 'mail':
         return (
           (inbox || editing) && (
-            <InboxLink icon="mail" label="Messages" count={inbox?.messages ?? 0} href={to('/my/messages')} />
+            <InboxLink
+              icon="mail"
+              label="Messages"
+              count={(inbox?.messages ?? 0) + chatUnread}
+              href={to(chatUnread || !inbox?.messages ? '/chat' : '/my/messages')}
+            />
           )
         );
       case 'trades':

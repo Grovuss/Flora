@@ -10,15 +10,146 @@ import {
   type UserSummary,
 } from '@/utils/roblox';
 import { Avatar } from '../components/Avatar';
+import { Icon } from '../components/Icon';
 import { ConfirmDialog, runBulk, useSelection } from '../components/Bulk';
 import { LoadMore, usePaged } from '../components/Paging';
 import { ErrorState, Skeleton } from '../components/States';
 import { formatAgo, formatNumber } from '../format';
 import { FloraBadge, ThoughtBubble, useWantProfiles } from '../flora';
-import { friendsChanged, joinHref, statusLine, statusOf, type Friend } from '../friends';
+import { friendsChanged, joinHref, statusLine, statusOf, togglePin, usePins, type Friend } from '../friends';
 import { useTitle } from '../hooks';
 import { to } from '../router';
 import { matches, SearchField, usePeople } from './ProfileTabs';
+
+type SortId =
+  | 'status'
+  | 'recentOnline'
+  | 'longestOffline'
+  | 'recentlyAdded'
+  | 'oldestFriends'
+  | 'byGame'
+  | 'nameAZ'
+  | 'nameZA'
+  | 'username';
+
+const SORTS: { id: SortId; label: string }[] = [
+  { id: 'status', label: 'Online first' },
+  { id: 'recentOnline', label: 'Recently online' },
+  { id: 'longestOffline', label: 'Longest offline' },
+  { id: 'recentlyAdded', label: 'Recently added' },
+  { id: 'oldestFriends', label: 'Oldest friends' },
+  { id: 'byGame', label: 'By game' },
+  { id: 'nameAZ', label: 'Name, A to Z' },
+  { id: 'nameZA', label: 'Name, Z to A' },
+  { id: 'username', label: 'Username' },
+];
+const SORT_KEY = 'flora.friendsSort';
+
+const STATUS_RANK: Record<string, number> = { ingame: 0, studio: 1, online: 2 };
+const rank = (p: Friend) => STATUS_RANK[statusOf(p) ?? ''] ?? 3;
+/** When they were last online: now if they are, null if no one knows. */
+const seenAt = (p: Friend): number | null => {
+  if (statusOf(p)) return Infinity;
+  const last = p.lastOnline ?? p.presence?.lastOnline;
+  const t = last ? Date.parse(last) : NaN;
+  return Number.isFinite(t) ? t : null;
+};
+/** Compares numbers that may be ±Infinity (subtracting two of those gives NaN). */
+const cmp = (x: number, y: number) => (x === y ? 0 : x < y ? -1 : 1);
+const byName = (a: Friend, b: Friend) => a.displayName.localeCompare(b.displayName);
+/** People nobody has a time for go last either way. */
+const byLastOnline = (dir: 1 | -1) => (a: Friend, b: Friend) => {
+  const ta = seenAt(a);
+  const tb = seenAt(b);
+  if (ta === null || tb === null) return ta === tb ? byName(a, b) : ta === null ? 1 : -1;
+  return dir * cmp(ta, tb) || byName(a, b);
+};
+/**
+ * Newest friends first: Roblox's own friends page order (newest first), and
+ * Flora's note of anyone who turned up since it started watching.
+ */
+const added = (a: Friend, b: Friend) =>
+  (b.addedAt ?? 0) - (a.addedAt ?? 0) || (a.order ?? Infinity) - (b.order ?? Infinity) || byName(a, b);
+
+const gameOf = (p: Friend) => (statusOf(p) === 'ingame' ? p.presence?.lastLocation || 'A game' : null);
+
+function sortPeople<T extends Friend>(list: T[], sort: SortId): T[] {
+  const out = [...list];
+  switch (sort) {
+    case 'status':
+      return out.sort((a, b) => rank(a) - rank(b) || byName(a, b));
+    case 'recentOnline':
+      return out.sort(byLastOnline(-1));
+    case 'longestOffline':
+      return out.sort(byLastOnline(1));
+    case 'recentlyAdded':
+      return out.sort(added);
+    case 'oldestFriends':
+      return out.sort((a, b) => added(b, a));
+    case 'byGame': {
+      // The game with the most of your friends first.
+      const count = new Map<string, number>();
+      for (const p of out) {
+        const g = gameOf(p);
+        if (g) count.set(g, (count.get(g) ?? 0) + 1);
+      }
+      return out.sort((a, b) => {
+        const ga = gameOf(a);
+        const gb = gameOf(b);
+        if (ga !== null && gb !== null)
+          return (count.get(gb) ?? 0) - (count.get(ga) ?? 0) || ga.localeCompare(gb) || byName(a, b);
+        if (ga !== null) return -1;
+        if (gb !== null) return 1;
+        return rank(a) - rank(b) || byName(a, b);
+      });
+    }
+    case 'nameAZ':
+      return out.sort(byName);
+    case 'nameZA':
+      return out.sort((a, b) => byName(b, a));
+    case 'username':
+      return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+}
+
+const STATUS_HEAD: Record<string, string> = { ingame: 'In a game', studio: 'In Studio', online: 'Online' };
+
+/** Headings that split a sorted list, so it's clear where each part starts. */
+function groupOf(p: Friend, sort: SortId): string | null {
+  if (sort === 'status') return STATUS_HEAD[statusOf(p) ?? ''] ?? 'Offline';
+  if (sort === 'byGame') return gameOf(p) ?? (statusOf(p) ? 'Online, not in a game' : 'Offline');
+  if (sort === 'recentOnline' || sort === 'longestOffline') {
+    const t = seenAt(p);
+    if (t === Infinity) return 'Online now';
+    if (t === null) return "Flora hasn't seen them online yet";
+    const days = (Date.now() - t) / 86_400_000;
+    if (days < 1) return 'Today';
+    if (days < 7) return 'This week';
+    if (days < 30) return 'This month';
+    if (days < 365) return 'This year';
+    return 'Over a year ago';
+  }
+  return null;
+}
+
+/** Pins a friend to the top of the sidebar, or unpins them. */
+export function PinButton({ id, name, pinned }: { id: number; name: string; pinned: boolean }) {
+  return (
+    <button
+      className={`pin-button${pinned ? ' is-pinned' : ''}`}
+      aria-pressed={pinned}
+      aria-label={pinned ? `Unpin ${name} from the sidebar` : `Pin ${name} to the top of the sidebar`}
+      title={pinned ? 'Unpin from sidebar' : 'Pin to top of sidebar'}
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        togglePin(id);
+      }}
+    >
+      <Icon name="pin" size={16} />
+    </button>
+  );
+}
 
 export type FriendsTab = 'friends' | 'requests' | 'followers' | 'following';
 
@@ -188,6 +319,22 @@ export function Friends({ me, initialTab }: { me: UserSummary | null | undefined
 function FriendsView({ me, initialTab }: { me: UserSummary; initialTab: FriendsTab }) {
   const [tab, setTab] = useState<FriendsTab>(initialTab);
   const [query, setQuery] = useState('');
+  const [sort, setSortState] = useState<SortId>(() => {
+    try {
+      const v = localStorage.getItem(SORT_KEY) as SortId | null;
+      return v && SORTS.some((s) => s.id === v) ? v : 'status';
+    } catch {
+      return 'status';
+    }
+  });
+  const setSort = (v: SortId) => {
+    setSortState(v);
+    try {
+      localStorage.setItem(SORT_KEY, v);
+    } catch {
+      // Just won't be remembered next time.
+    }
+  };
   const [selecting, setSelecting] = useState(false);
   const selection = useSelection();
   const [pending, setPending] = useState<BulkAction | null>(null);
@@ -207,7 +354,16 @@ function FriendsView({ me, initialTab }: { me: UserSummary; initialTab: FriendsT
   const lists = { friends, followers, following, requests };
   const list = lists[tab];
   const all = (list.data ?? []).filter((p) => !gone.has(p.id));
-  const shown = all.filter((p) => matches(query, p.displayName, p.name));
+  const matching = all.filter((p) => matches(query, p.displayName, p.name));
+  const shown = tab === 'friends' ? sortPeople(matching, sort) : matching;
+  const pins = usePins();
+  const groups: { label: string | null; people: typeof shown }[] = [];
+  for (const p of shown) {
+    const label = tab === 'friends' ? groupOf(p, sort) : null;
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.people.push(p);
+    else groups.push({ label, people: [p] });
+  }
   const actions = ACTIONS[tab];
   const count = (t: FriendsTab) =>
     lists[t].data ? lists[t].data!.filter((p) => !gone.has(p.id)).length : null;
@@ -285,6 +441,18 @@ function FriendsView({ me, initialTab }: { me: UserSummary; initialTab: FriendsT
 
       <div className="tab-bar">
         <SearchField value={query} onChange={setQuery} label="Filter by name" />
+        {tab === 'friends' && (
+          <label className="sort-field">
+            <span className="muted small">Sort</span>
+            <select className="field" value={sort} onChange={(e) => setSort(e.target.value as SortId)}>
+              {SORTS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <span className="tab-count">
           {list.data
             ? query
@@ -333,33 +501,46 @@ function FriendsView({ me, initialTab }: { me: UserSummary; initialTab: FriendsT
                   : "You aren't following anyone."}
         </p>
       ) : (
-        <div className="people-grid">
-          {shown.map((p) => (
-            <PersonRow
-              key={p.id}
-              person={p}
-              selecting={selecting}
-              selected={selection.has(p.id)}
-              onToggle={() => selection.toggle(p.id)}
-              extra={
-                tab === 'requests' && !progress ? (
-                  <span className="request-actions">
-                    <button
-                      className="button button-accent button-xs"
-                      onClick={() => start(ACTIONS.requests[0], [p.id])}
-                    >
-                      Accept
-                    </button>
-                    <button
-                      className="button button-quiet button-xs"
-                      onClick={() => start(ACTIONS.requests[1], [p.id])}
-                    >
-                      Decline
-                    </button>
-                  </span>
-                ) : undefined
-              }
-            />
+        <div className="people-groups">
+          {groups.map((g) => (
+            <section key={g.label ?? 'all'} className="people-group">
+              {g.label && (
+                <h2 className="people-group-head">
+                  {g.label} <span className="muted">· {formatNumber(g.people.length)}</span>
+                </h2>
+              )}
+              <div className="people-grid">
+                {g.people.map((p) => (
+                  <PersonRow
+                    key={p.id}
+                    person={p}
+                    selecting={selecting}
+                    selected={selection.has(p.id)}
+                    onToggle={() => selection.toggle(p.id)}
+                    extra={
+                      tab === 'requests' && !progress ? (
+                        <span className="request-actions">
+                          <button
+                            className="button button-accent button-xs"
+                            onClick={() => start(ACTIONS.requests[0], [p.id])}
+                          >
+                            Accept
+                          </button>
+                          <button
+                            className="button button-quiet button-xs"
+                            onClick={() => start(ACTIONS.requests[1], [p.id])}
+                          >
+                            Decline
+                          </button>
+                        </span>
+                      ) : tab === 'friends' && !selecting ? (
+                        <PinButton id={p.id} name={p.displayName} pinned={pins.includes(p.id)} />
+                      ) : undefined
+                    }
+                  />
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

@@ -17,6 +17,7 @@ import { ErrorState, Skeleton } from '../components/States';
 import { formatAgo, formatNumber } from '../format';
 import { useAsync, useTitle } from '../hooks';
 import { to } from '../router';
+import { MessageTabs } from './Chat';
 
 const TABS: { id: MessageTab; label: string }[] = [
   { id: 'Inbox', label: 'Inbox' },
@@ -36,9 +37,15 @@ function otherParty(m: Message, tab: MessageTab): UserSummary {
   return tab === 'Sent' ? m.recipient : m.sender;
 }
 
-export function Messages({ me }: { me: UserSummary | null | undefined }) {
+export function Messages({
+  me,
+  initialTab,
+}: {
+  me: UserSummary | null | undefined;
+  initialTab: 'Inbox' | 'Sent' | 'Archive';
+}) {
   useTitle('Messages');
-  const [tab, setTab] = useState<MessageTab>('Inbox');
+  const [tab] = useState<MessageTab>(initialTab);
   const [page, setPage] = useState(0);
   const [openId, setOpenId] = useState<number | null>(null);
   const [selecting, setSelecting] = useState(false);
@@ -113,23 +120,7 @@ export function Messages({ me }: { me: UserSummary | null | undefined }) {
         <h1>Messages</h1>
       </div>
 
-      <div className="tabs" role="tablist" aria-label="Folders">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            className="tab"
-            aria-selected={tab === t.id}
-            onClick={() => {
-              setTab(t.id);
-              setPage(0);
-            }}
-          >
-            {t.label}
-            {t.id === 'Inbox' && tab === 'Inbox' && unread > 0 && <span className="tab-num">{unread}</span>}
-          </button>
-        ))}
-      </div>
+      <MessageTabs current={tab} />
 
       <div className="messages">
         <div className="message-list-wrap">

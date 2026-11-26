@@ -134,6 +134,13 @@ const PATHS = {
       <path d="M9 18.1 10 14H4.2a2 2 0 0 1-1.9-2.6l2.3-7A2 2 0 0 1 6.5 3H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2.8a2 2 0 0 0-1.8 1.1L12 22a3.1 3.1 0 0 1-3-3.9z" />
     </>
   ),
+  chat: <path d="M4 5h16v11H9l-5 4z" />,
+  pin: (
+    <>
+      <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z" />
+      <path d="M12 15v6" />
+    </>
+  ),
   verified: (
     <>
       <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />

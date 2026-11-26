@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
+  getFriendOrder,
   getFriends,
   getHeadshots,
   getLastOnline,
@@ -19,6 +20,36 @@ export interface Friend extends UserSummary {
   headshot?: string;
   /** ISO time they were last online, when Roblox shares it. */
   lastOnline?: string;
+  /** Where they are in Roblox's own friends list, newest friends first. */
+  order?: number;
+  /** When Flora first saw them in your list. 0: they were already friends when Flora started keeping track. */
+  addedAt?: number;
+}
+
+const SEEN_KEY = 'flora.friendsSeen';
+
+/**
+ * Roblox doesn't say when you became friends, so Flora notes the first time
+ * it sees each friend. The first time it ever looks, everyone gets 0.
+ */
+function firstSeen(userId: number, ids: number[]): Map<number, number> {
+  const key = `${SEEN_KEY}.${userId}`;
+  let seen: Record<string, number> | null = null;
+  try {
+    seen = JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    seen = null;
+  }
+  const fresh = !seen;
+  const map: Record<string, number> = {};
+  const now = Date.now();
+  for (const id of ids) map[id] = seen?.[id] ?? (fresh ? 0 : now);
+  try {
+    localStorage.setItem(key, JSON.stringify(map));
+  } catch {
+    // Storage full or blocked: sorting by date added just falls back to Roblox's order.
+  }
+  return new Map(ids.map((id) => [id, map[id]]));
 }
 
 export function statusOf(f: Friend) {
@@ -40,6 +71,79 @@ export function statusLine(f: Friend): string {
 export function joinHref(f: Friend): string | null {
   if (statusOf(f) !== 'ingame' || !f.presence?.placeId) return null;
   return playUrl(f.presence.placeId, f.presence.gameId);
+}
+
+const ONLINE_KEY = 'flora.friendsOnline';
+
+/**
+ * Roblox rarely says when someone was last online any more, so Flora notes
+ * it itself: each time it sees a friend online, that time is kept.
+ */
+function noteOnline(userId: number, list: { id: number; presence?: Presence }[]): Map<number, number> {
+  const key = `${ONLINE_KEY}.${userId}`;
+  let seen: Record<string, number> = {};
+  try {
+    seen = JSON.parse(localStorage.getItem(key) ?? '{}') ?? {};
+  } catch {
+    seen = {};
+  }
+  const now = Date.now();
+  for (const f of list) if (presenceStatus(f.presence?.userPresenceType)) seen[f.id] = now;
+  try {
+    localStorage.setItem(key, JSON.stringify(seen));
+  } catch {
+    // Not remembered this time.
+  }
+  return new Map(Object.entries(seen).map(([id, t]) => [Number(id), t]));
+}
+
+/** The later of two times, as ISO, ignoring missing ones. */
+function latest(a: string | undefined | null, b: number | undefined): string | undefined {
+  const ta = a ? Date.parse(a) : NaN;
+  // Roblox sends year 1 or similar when it doesn't know.
+  const okA = Number.isFinite(ta) && ta > Date.UTC(2006, 0, 1);
+  if (!okA && !b) return undefined;
+  return new Date(Math.max(okA ? ta : 0, b ?? 0)).toISOString();
+}
+
+/* ---------- Pinned friends ---------- */
+
+const PIN_KEY = 'flora.pinnedFriends';
+const PINS_CHANGED = 'flora:pins-changed';
+
+export function getPins(): number[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PIN_KEY) ?? '[]');
+    return Array.isArray(raw) ? raw.filter((n) => typeof n === 'number') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function togglePin(id: number) {
+  const pins = getPins();
+  const next = pins.includes(id) ? pins.filter((p) => p !== id) : [...pins, id];
+  try {
+    localStorage.setItem(PIN_KEY, JSON.stringify(next));
+  } catch {
+    // Couldn't be saved.
+  }
+  window.dispatchEvent(new Event(PINS_CHANGED));
+}
+
+/** Friends you pinned to the top of the sidebar, in the order you pinned them. */
+export function usePins(): number[] {
+  const [pins, setPins] = useState(getPins);
+  useEffect(() => {
+    const on = () => setPins(getPins());
+    window.addEventListener(PINS_CHANGED, on);
+    window.addEventListener('storage', on);
+    return () => {
+      window.removeEventListener(PINS_CHANGED, on);
+      window.removeEventListener('storage', on);
+    };
+  }, []);
+  return pins;
 }
 
 const PRESENCE_REFRESH_MS = 60_000;
@@ -85,24 +189,33 @@ export function FriendsProvider({
 
     let alive = true;
     let ids: number[] = [];
+    /** Roblox's newest-first order, once it's in. */
+    let order = new Map<number, number>();
 
     const load = async () => {
       const friends = await getFriends(userId);
       ids = friends.map((f) => f.id);
+      const added = firstSeen(userId, ids);
       // Only the list itself is essential. Faces and status come in the same go (one
       // quick round each); anything still missing, and last-online times, fill in after.
       const [presences, headshots] = await Promise.all([
         getPresences(ids).catch(() => new Map<number, Presence>()),
         getHeadshots(ids, '150x150', 1).catch(() => new Map<number, string>()),
       ]);
+      const seen = noteOnline(
+        userId,
+        [...presences.values()].map((p) => ({ id: p.userId, presence: p })),
+      );
       return sortFriends(
         friends.map((f) => {
           const presence = presences.get(f.id);
           return {
             ...f,
+            order: order.get(f.id),
+            addedAt: added.get(f.id),
             presence,
             headshot: headshots.get(f.id),
-            lastOnline: presence?.lastOnline ?? undefined,
+            lastOnline: latest(presence?.lastOnline, seen.get(f.id)),
           };
         }),
       );
@@ -111,13 +224,18 @@ export function FriendsProvider({
     /** Fills in faces Roblox was still drawing, and last-online times, without holding up the list. */
     const fillIn = async (data: Friend[]) => {
       const faceless = data.filter((f) => !f.headshot).map((f) => f.id);
-      const [faces, lastOnline] = await Promise.all([
+      const [faces, lastOnline, newOrder] = await Promise.all([
         faceless.length
           ? getHeadshots(faceless).catch(() => new Map<number, string>())
           : new Map<number, string>(),
         getLastOnline(data.map((f) => f.id)).catch(() => new Map<number, string>()),
+        getFriendOrder(userId).catch((err) => {
+          console.warn('[Flora] Friend order failed', err);
+          return new Map<number, number>();
+        }),
       ]);
-      if (!alive || (!faces.size && !lastOnline.size)) return;
+      if (newOrder.size) order = newOrder;
+      if (!alive || (!faces.size && !lastOnline.size && !newOrder.size)) return;
       setState((prev) =>
         prev.data
           ? {
@@ -125,8 +243,8 @@ export function FriendsProvider({
               data: prev.data.map((f) => ({
                 ...f,
                 headshot: f.headshot ?? faces.get(f.id),
-                // The last-online endpoint is often empty; presence carries it too.
-                lastOnline: lastOnline.get(f.id) ?? f.lastOnline,
+                order: order.get(f.id) ?? f.order,
+                lastOnline: latest(lastOnline.get(f.id), f.lastOnline ? Date.parse(f.lastOnline) : undefined),
               })),
             }
           : prev,
@@ -138,9 +256,22 @@ export function FriendsProvider({
       try {
         const presences = await getPresences(ids);
         if (!alive) return;
+        const seen = noteOnline(
+          userId,
+          [...presences.values()].map((p) => ({ id: p.userId, presence: p })),
+        );
         setState((prev) =>
           prev.data
-            ? { ...prev, data: sortFriends(prev.data.map((f) => ({ ...f, presence: presences.get(f.id) }))) }
+            ? {
+                ...prev,
+                data: sortFriends(
+                  prev.data.map((f) => ({
+                    ...f,
+                    presence: presences.get(f.id),
+                    lastOnline: latest(f.lastOnline, seen.get(f.id)),
+                  })),
+                ),
+              }
             : prev,
         );
       } catch (err) {

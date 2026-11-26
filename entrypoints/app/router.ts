@@ -12,7 +12,8 @@ export type Route =
   | { name: 'settings' }
   | { name: 'discover' }
   | { name: 'friends'; tab: FriendsTab }
-  | { name: 'messages' }
+  | { name: 'messages'; tab: 'Inbox' | 'Sent' | 'Archive' }
+  | { name: 'chat'; userId: number | null; conversationId: string | null }
   | { name: 'marketplace' }
   | { name: 'item'; itemType: 'Asset' | 'Bundle'; id: number }
   | { name: 'avatar' }
@@ -159,7 +160,16 @@ export function parseRoute(fullPath: string): Route {
           : 'friends';
     return { name: 'friends', tab };
   }
-  if ((lower[0] === 'my' && lower[1] === 'messages') || lower[0] === 'messages') return { name: 'messages' };
+  if ((lower[0] === 'my' && lower[1] === 'messages') || lower[0] === 'messages') {
+    const t = params.get('tab');
+    return { name: 'messages', tab: t === 'Sent' || t === 'Archive' ? t : 'Inbox' };
+  }
+  if (lower[0] === 'chat' || lower[0] === 'chats' || (lower[0] === 'my' && lower[1] === 'chat'))
+    return {
+      name: 'chat',
+      userId: isId(parts[1]) ? Number(parts[1]) : null,
+      conversationId: params.get('c'),
+    };
   if (lower[0] === 'catalog' && lower.length === 1) return { name: 'marketplace' };
   if (lower[0] === 'catalog' && isId(parts[1]))
     return { name: 'item', itemType: 'Asset', id: Number(parts[1]) };
@@ -182,7 +192,8 @@ export function parseRoute(fullPath: string): Route {
   if ((lower[0] === 'game-pass' || lower[0] === 'game-passes') && isId(parts[1]))
     return { name: 'pass', id: Number(parts[1]) };
   if (lower[0] === 'events' && isId(parts[1])) return { name: 'event', id: parts[1] };
-  if (lower[0] === 'inventory' || (lower[0] === 'my' && lower[1] === 'inventory')) return { name: 'myInventory' };
+  if (lower[0] === 'inventory' || (lower[0] === 'my' && lower[1] === 'inventory'))
+    return { name: 'myInventory' };
 
   const joined = lower.join('/');
   const section = SECTIONS.find(([prefix]) => joined === prefix || joined.startsWith(prefix + '/'));
@@ -217,7 +228,8 @@ export function sectionOf(path: string): string {
   if (lower.startsWith('/my/avatar')) return 'avatar';
   if (lower.startsWith('/users/friends') || lower.startsWith('/friends')) return 'friends';
   if (lower.startsWith('/communities') || lower.startsWith('/groups')) return 'communities';
-  if (lower.startsWith('/my/messages') || lower.startsWith('/messages')) return 'messages';
+  if (lower.startsWith('/my/messages') || lower.startsWith('/messages') || lower.startsWith('/chat'))
+    return 'messages';
   if (lower.startsWith(SETTINGS_PATH)) return 'settings';
   return '';
 }

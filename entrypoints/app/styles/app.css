@@ -1403,6 +1403,16 @@ dd {
   gap: var(--s-2);
 }
 
+.sort-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+
+.sort-field .field {
+  width: auto;
+}
+
 .tab-count {
   flex: 1;
   color: var(--text-muted);
@@ -2696,4 +2706,100 @@ dd {
 .dialog-wide {
   max-height: calc(100vh - 2 * var(--s-4));
   overflow-y: auto;
+}
+
+/* Pinning friends to the top of the sidebar */
+.pin-button {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-faint);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.friend-row:hover .pin-button,
+.person-card:hover .pin-button,
+.pin-button:focus-visible,
+.pin-button.is-pinned {
+  opacity: 1;
+}
+
+.pin-button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.pin-button.is-pinned {
+  color: var(--accent-text);
+}
+
+@media (hover: none) {
+  .pin-button {
+    opacity: 1;
+  }
+}
+
+.people-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-5);
+}
+
+.people-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+
+.people-group-head {
+  font-size: 15px;
+}
+
+/*
+ * Name, then " · status" beside it, or on the next line when it won't fit.
+ * Each status carries its own dot and is pulled left by the dot's width, so
+ * when it wraps to the start of a line the dot is clipped out of view.
+ */
+.friend-name-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.friend-name-line .friend-name {
+  flex: 0 1 auto;
+  max-width: calc(100% - 14px);
+  margin-right: 14px;
+}
+
+.inline-status {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(100% + 14px);
+  margin-left: -14px;
+  padding-left: 14px;
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.inline-status::before {
+  content: '·';
+  position: absolute;
+  left: 0;
+  width: 14px;
+  text-align: center;
 }

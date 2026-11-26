@@ -219,6 +219,39 @@ export async function getFriends(userId: number): Promise<UserSummary[]> {
   return withNames(list);
 }
 
+/**
+ * Your friends in the order Roblox's own friends page shows them by default,
+ * which is newest friends first. Returns each friend's place in that list.
+ */
+export async function getFriendOrder(userId: number): Promise<Map<number, number>> {
+  const order = new Map<number, number>();
+  let cursor = '';
+  let limit = 50;
+  for (let page = 0; page < 100; page++) {
+    let res: { PageItems: { id: number }[]; NextCursor: string | null };
+    try {
+      res = await get(
+        api(
+          'friends',
+          `/v1/users/${userId}/friends/find?limit=${limit}&cursor=${encodeURIComponent(cursor)}`,
+        ),
+      );
+    } catch (err) {
+      // Roblox's own page asks for 36 at a time; fall back to that if 50 is refused.
+      if (limit !== 36 && err instanceof RobloxError && err.status === 400) {
+        limit = 36;
+        page--;
+        continue;
+      }
+      throw err;
+    }
+    for (const f of res.PageItems ?? []) if (!order.has(f.id)) order.set(f.id, order.size);
+    if (!res.NextCursor) break;
+    cursor = res.NextCursor;
+  }
+  return order;
+}
+
 /* ---------- Names (Roblox's friends lists come back without them) ---------- */
 
 const NAME_CACHE_KEY = 'flora.names';

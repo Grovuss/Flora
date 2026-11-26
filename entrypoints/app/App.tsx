@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { startHeartbeat } from '@/utils/heartbeat';
 import { warmOwnedItems } from '@/utils/itemCache';
 import { getAuthenticatedUser } from '@/utils/roblox';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -15,6 +16,8 @@ import { Discover } from './pages/Discover';
 import { Friends } from './pages/Friends';
 import { Game } from './pages/Game';
 import { Messages } from './pages/Messages';
+import { Chat } from './pages/Chat';
+import { ChatWatchProvider } from './chatWatch';
 import { Marketplace } from './pages/Marketplace';
 import { Item } from './pages/Item';
 import { Avatar } from './pages/Avatar';
@@ -65,6 +68,8 @@ export function App() {
     const t = window.setTimeout(() => void warmOwnedItems(myId), 5000);
     return () => window.clearTimeout(t);
   }, [myId]);
+  // Shows you online on Roblox while you're using Flora, like Roblox's own site does.
+  useEffect(() => (myId ? startHeartbeat() : undefined), [myId]);
   const [collapsed, toggleCollapsed] = useCollapsed();
   const hasSidebar = meValue !== null;
 
@@ -88,7 +93,16 @@ export function App() {
       case 'friends':
         return <Friends key={route.tab} me={meValue} initialTab={route.tab} />;
       case 'messages':
-        return <Messages me={meValue} />;
+        return <Messages key={route.tab} me={meValue} initialTab={route.tab} />;
+      case 'chat':
+        return (
+          <Chat
+            key={route.userId ?? route.conversationId ?? 'list'}
+            me={meValue}
+            withUser={route.userId}
+            conversationId={route.conversationId}
+          />
+        );
       case 'settings':
         return <Settings />;
       case 'discover':
@@ -128,25 +142,29 @@ export function App() {
 
   return (
     <FriendsProvider me={meValue}>
-      <FloraProvider>
-        <CartProvider me={meValue}>
-          <div className={`shell${hasSidebar ? '' : ' no-sidebar'}${collapsed ? ' sidebar-collapsed' : ''}`}>
-            {hasSidebar && <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />}
-            <div className="center">
-              <Topbar
-                path={path}
-                me={meValue}
-                showBrand={!hasSidebar}
-                sidebar={hasSidebar ? { collapsed, onToggle: toggleCollapsed } : undefined}
-              />
-              <main className="page">
-                <ErrorBoundary resetKey={path}>{page()}</ErrorBoundary>
-              </main>
+      <ChatWatchProvider me={meValue}>
+        <FloraProvider>
+          <CartProvider me={meValue}>
+            <div
+              className={`shell${hasSidebar ? '' : ' no-sidebar'}${collapsed ? ' sidebar-collapsed' : ''}`}
+            >
+              {hasSidebar && <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />}
+              <div className="center">
+                <Topbar
+                  path={path}
+                  me={meValue}
+                  showBrand={!hasSidebar}
+                  sidebar={hasSidebar ? { collapsed, onToggle: toggleCollapsed } : undefined}
+                />
+                <main className="page">
+                  <ErrorBoundary resetKey={path}>{page()}</ErrorBoundary>
+                </main>
+              </div>
             </div>
-          </div>
-          <LaunchToast />
-        </CartProvider>
-      </FloraProvider>
+            <LaunchToast />
+          </CartProvider>
+        </FloraProvider>
+      </ChatWatchProvider>
     </FriendsProvider>
   );
 }

@@ -222,6 +222,20 @@ export function FloraBadge({
   return null;
 }
 
+/** Someone's Flora status as plain text, for after a name in a tight list. */
+export function InlineStatus({ userId }: { userId: number }) {
+  const { profiles } = useFlora();
+  const status = profiles.get(userId)?.status;
+  if (!statusLive(status)) return null;
+  return (
+    <span className="inline-status" title={status.text}>
+      <span className="sr-only">Status: </span>
+      {status.emoji && <span aria-hidden="true">{status.emoji} </span>}
+      {status.text}
+    </span>
+  );
+}
+
 /**
  * Someone's Flora status as a thought bubble coming off their picture.
  * `place` picks the layout: in a list row it sits above the name, on a
