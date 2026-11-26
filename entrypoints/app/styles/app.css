@@ -368,7 +368,7 @@ button {
 .mini-card {
   position: fixed;
   left: 76px;
-  z-index: 30;
+  z-index: 80;
   width: 236px;
   display: flex;
   flex-direction: column;
@@ -2802,4 +2802,8 @@ dd {
   left: 0;
   width: 14px;
   text-align: center;
+}
+
+.mini-card-pin {
+  width: 100%;
 }

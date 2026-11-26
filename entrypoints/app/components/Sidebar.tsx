@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { joinHref, statusLine, statusOf, togglePin, useFriends, usePins, type Friend } from '../friends';
+import { useEffect, useState } from 'react';
+import { statusLine, statusOf, useFriends, usePins, type Friend } from '../friends';
 import { FloraBadge, InlineStatus, useWantProfiles } from '../flora';
 import { usePrefs } from '../prefs';
 import { to } from '../router';
 import { Avatar, type Status } from './Avatar';
-import { Icon } from './Icon';
+import { useFriendCard } from './FriendCard';
 import { Skeleton } from './States';
 
 /** Matches the .shell transition in layout.css. */
@@ -16,11 +16,12 @@ const GROUPS: { status: Status; label: string }[] = [
   { status: 'online', label: 'Online' },
 ];
 
-function FriendRow({ friend, pinned }: { friend: Friend; pinned: boolean }) {
-  const join = joinHref(friend);
+type Bind = ReturnType<typeof useFriendCard>['bind'];
+
+function FriendRow({ friend, bind }: { friend: Friend; bind: Bind }) {
   const status = statusOf(friend);
   return (
-    <div className="friend-row">
+    <div className="friend-row" {...bind(friend)}>
       <a className="friend-main" href={to(`/users/${friend.id}/profile`)}>
         <Avatar src={friend.headshot} name={friend.displayName} size={38} status={status} />
         <span className="friend-text">
@@ -34,127 +35,44 @@ function FriendRow({ friend, pinned }: { friend: Friend; pinned: boolean }) {
           <span className="friend-line">{statusLine(friend)}</span>
         </span>
       </a>
-      {join && (
-        <a className="button button-accent button-xs" href={join}>
-          Join
-        </a>
-      )}
-      <a
-        className="pin-button"
-        href={to(`/chat/${friend.id}`)}
-        aria-label={`Message ${friend.displayName}`}
-        title="Message"
-      >
-        <Icon name="chat" size={15} />
-      </a>
-      <button
-        className={`pin-button${pinned ? ' is-pinned' : ''}`}
-        aria-pressed={pinned}
-        aria-label={pinned ? `Unpin ${friend.displayName}` : `Pin ${friend.displayName} to the top`}
-        title={pinned ? 'Unpin' : 'Pin to top'}
-        onClick={() => togglePin(friend.id)}
-      >
-        <Icon name="pin" size={15} />
-      </button>
     </div>
   );
 }
 
-/** Collapsed view: avatars only, with a card on hover or focus. */
+/** Collapsed view: avatars only, with the card on hover or focus. */
 function MiniFriends({
   friends,
   offlineCount,
   onExpand,
+  bind,
 }: {
   friends: Friend[];
   offlineCount: number;
   onExpand: () => void;
+  bind: Bind;
 }) {
-  const [card, setCard] = useState<{ friend: Friend; top: number } | null>(null);
-  const hideTimer = useRef<number | undefined>(undefined);
-
-  const show = (friend: Friend, el: HTMLElement) => {
-    window.clearTimeout(hideTimer.current);
-    setCard({ friend, top: el.getBoundingClientRect().top });
-  };
-  const hideSoon = () => {
-    window.clearTimeout(hideTimer.current);
-    hideTimer.current = window.setTimeout(() => setCard(null), 150);
-  };
-  const keep = () => window.clearTimeout(hideTimer.current);
-
-  const join = card && joinHref(card.friend);
-
   return (
-    <>
-      <div className="mini-list">
-        {friends.map((f) => (
-          <a
-            key={f.id}
-            className="mini-friend"
-            href={to(`/users/${f.id}/profile`)}
-            aria-label={`${f.displayName}, ${statusLine(f)}`}
-            onMouseEnter={(e) => show(f, e.currentTarget)}
-            onMouseLeave={hideSoon}
-            onFocus={(e) => show(f, e.currentTarget)}
-            onBlur={hideSoon}
-          >
-            <Avatar src={f.headshot} name={f.displayName} size={40} status={statusOf(f)} />
-          </a>
-        ))}
-        {offlineCount > 0 && (
-          <>
-            <span className="mini-divider" />
-            <button className="mini-more" onClick={onExpand} title="Show all friends">
-              +{offlineCount}
-            </button>
-          </>
-        )}
-      </div>
-
-      {card && (
-        <div
-          className="mini-card"
-          style={{ top: card.top }}
-          onMouseEnter={keep}
-          onMouseLeave={hideSoon}
-          onFocus={keep}
-          onBlur={hideSoon}
+    <div className="mini-list">
+      {friends.map((f) => (
+        <a
+          key={f.id}
+          className="mini-friend"
+          href={to(`/users/${f.id}/profile`)}
+          aria-label={`${f.displayName}, ${statusLine(f)}`}
+          {...bind(f)}
         >
-          <div className="mini-card-head">
-            <Avatar
-              src={card.friend.headshot}
-              name={card.friend.displayName}
-              size={40}
-              status={statusOf(card.friend)}
-            />
-            <span className="friend-text">
-              <span className="friend-name-line">
-                <span className="friend-name">
-                  {card.friend.displayName}
-                  <FloraBadge userId={card.friend.id} size={14} showUsers />
-                </span>
-                <InlineStatus userId={card.friend.id} />
-              </span>
-              <span className="friend-line">{statusLine(card.friend)}</span>
-            </span>
-          </div>
-          <div className="mini-card-actions">
-            {join && (
-              <a className="button button-accent button-small" href={join}>
-                Join
-              </a>
-            )}
-            <a className="button button-quiet button-small" href={to(`/chat/${card.friend.id}`)}>
-              Message
-            </a>
-            <a className="button button-quiet button-small" href={to(`/users/${card.friend.id}/profile`)}>
-              Profile
-            </a>
-          </div>
-        </div>
+          <Avatar src={f.headshot} name={f.displayName} size={40} status={statusOf(f)} />
+        </a>
+      ))}
+      {offlineCount > 0 && (
+        <>
+          <span className="mini-divider" />
+          <button className="mini-more" onClick={onExpand} title="Show all friends">
+            +{offlineCount}
+          </button>
+        </>
       )}
-    </>
+    </div>
   );
 }
 
@@ -177,6 +95,9 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
   }, [onToggle]);
 
   const pins = usePins();
+  // The rail shows its card at once; the full list waits a beat so sweeping past rows doesn't flicker.
+  const railCard = useFriendCard(pins);
+  const listCard = useFriendCard(pins, 350);
   const all = friends.data ?? [];
   // Pinned friends sit at the top, in the order you pinned them, whatever they're doing.
   const pinned = pins.flatMap((id) => all.find((f) => f.id === id) ?? []);
@@ -207,6 +128,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           <img className="flora-logo" src="/logo.png" alt="" width={32} height={32} />
         </a>
         <MiniFriends
+          bind={railCard.bind}
           friends={[...pinned, ...active]}
           offlineCount={offline.length}
           onExpand={() => {
@@ -214,6 +136,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
             onToggle();
           }}
         />
+        {railCard.card}
       </aside>
     );
   }
@@ -249,7 +172,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
           <section className="friend-group">
             <h3>Pinned · {pinned.length}</h3>
             {pinned.map((f) => (
-              <FriendRow key={f.id} friend={f} pinned />
+              <FriendRow key={f.id} friend={f} bind={listCard.bind} />
             ))}
           </section>
         )}
@@ -263,7 +186,7 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
                 {label} · {members.length}
               </h3>
               {members.map((f) => (
-                <FriendRow key={f.id} friend={f} pinned={false} />
+                <FriendRow key={f.id} friend={f} bind={listCard.bind} />
               ))}
             </section>
           );
@@ -279,10 +202,11 @@ export function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle:
               <span>Offline · {offline.length}</span>
               <span>{showOffline ? 'Hide' : 'Show'}</span>
             </button>
-            {showOffline && offline.map((f) => <FriendRow key={f.id} friend={f} pinned={false} />)}
+            {showOffline && offline.map((f) => <FriendRow key={f.id} friend={f} bind={listCard.bind} />)}
           </section>
         )}
       </div>
+      {listCard.card}
     </aside>
   );
 }
