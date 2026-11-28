@@ -15,7 +15,8 @@ interface Attachment {
  * accepted with the hibernation API, so idle connections cost nothing.
  *
  * Client → hub: {"type":"subscribe","ids":[...]} (replaces the previous list), "ping".
- * Hub → client: {"type":"subscribed","ids":[...]}, {"type":"status","userId":1,"status":{...}|null}, "pong".
+ * Hub → client: {"type":"subscribed","ids":[...]}, {"type":"status","userId":1,"status":{...}|null},
+ *   {"type":"post","id":1,"userId":1,"replyTo":null}, "pong".
  */
 export class Hub extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
@@ -67,6 +68,29 @@ export class Hub extends DurableObject<Env> {
       ws.close(code === 1005 ? 1000 : code, 'bye');
     } catch {
       // Already closed.
+    }
+  }
+
+  /** Something new for `userId` (a mention or reply): tell their open pages to look. */
+  async notify(userId: number) {
+    for (const ws of this.ctx.getWebSockets(`u${userId}`)) {
+      try {
+        ws.send(JSON.stringify({ type: 'notification' }));
+      } catch {
+        // Gone.
+      }
+    }
+  }
+
+  /** Someone posted: tell every socket, so open feeds can offer to show it. */
+  async newPost(post: { id: number; userId: number; replyTo: number | null }) {
+    const msg = JSON.stringify({ type: 'post', ...post });
+    for (const ws of this.ctx.getWebSockets()) {
+      try {
+        ws.send(msg);
+      } catch {
+        // Socket went away between listing and sending.
+      }
     }
   }
 

@@ -9,7 +9,12 @@ import {
   type FloraSession,
   type FloraStatus,
   type LiveConnection,
+  type PostEvent,
+  type Rank,
+  rankInfo,
+  refreshMe,
 } from '@/utils/flora';
+import { logoFilter } from './prefs';
 import { useFriends } from './friends';
 
 /** A profile entry: the profile, `null` for someone who doesn't use Flora, or missing while unknown. */
@@ -23,6 +28,10 @@ interface FloraStore {
   want(ids: number[]): void;
   /** Put a change we made ourselves straight into the store. */
   patch(userId: number, change: Partial<FloraProfile>): void;
+  /** Hear about new Social posts as they're made. Returns an unsubscribe. */
+  onPost(fn: (post: PostEvent) => void): () => void;
+  /** Hear when you get a new notification (a mention or reply). Returns an unsubscribe. */
+  onNotify(fn: () => void): () => void;
 }
 
 const Ctx = createContext<FloraStore>({
@@ -30,6 +39,8 @@ const Ctx = createContext<FloraStore>({
   profiles: new Map(),
   want: () => {},
   patch: () => {},
+  onPost: () => () => {},
+  onNotify: () => () => {},
 });
 
 const FRESH_MS = 2 * 60 * 1000;
@@ -44,9 +55,15 @@ export function FloraProvider({ children }: { children: ReactNode }) {
   const timer = useRef<number | undefined>(undefined);
   const friends = useFriends();
   const conn = useRef<LiveConnection | null>(null);
+  const postListeners = useRef(new Set<(post: PostEvent) => void>());
+  const notifyListeners = useRef(new Set<() => void>());
 
   useEffect(() => {
-    void getSession().then(setSession);
+    void getSession().then((s) => {
+      setSession(s);
+      // Picks up changes made elsewhere, like a new rank (the session listener below hears it).
+      if (s) void refreshMe().catch(() => {});
+    });
     return onSessionChange((s) => {
       setSession(s);
       // What you can see depends on who you are: start over.
@@ -106,6 +123,14 @@ export function FloraProvider({ children }: { children: ReactNode }) {
           return next;
         });
       },
+      onPost(fn) {
+        postListeners.current.add(fn);
+        return () => postListeners.current.delete(fn);
+      },
+      onNotify(fn) {
+        notifyListeners.current.add(fn);
+        return () => notifyListeners.current.delete(fn);
+      },
     }),
     [session, profiles],
   );
@@ -114,13 +139,17 @@ export function FloraProvider({ children }: { children: ReactNode }) {
   const signedIn = !!session;
   useEffect(() => {
     if (!signedIn) return;
-    const c = live((userId: number, status: FloraStatus | null) => {
-      setProfiles((prev) => {
-        const next = new Map(prev);
-        next.set(userId, { backgroundId: null, ...(prev.get(userId) ?? {}), status });
-        return next;
-      });
-    });
+    const c = live(
+      (userId: number, status: FloraStatus | null) => {
+        setProfiles((prev) => {
+          const next = new Map(prev);
+          next.set(userId, { backgroundId: null, ...(prev.get(userId) ?? {}), status });
+          return next;
+        });
+      },
+      (post) => postListeners.current.forEach((fn) => fn(post)),
+      () => notifyListeners.current.forEach((fn) => fn()),
+    );
     conn.current = c;
     return () => {
       c.close();
@@ -181,45 +210,40 @@ export const statusLive = (s: FloraStatus | null | undefined): s is FloraStatus 
 export const FLORA_OWNER_ID = 11937812;
 
 /**
- * The flower after a name: gold for Flora's owner and lead developer, and,
- * where `showUsers` is set, green for anyone who uses Flora.
+ * The Flora flower after a name, colored by rank: green for the owner, yellow
+ * for beta testers, each staff rank in its color, and grey for members. Members
+ * only show where `showUsers` is set; ranked people always do. `rank` is for
+ * places that already know it (posts); otherwise it comes from their profile.
  */
 export function FloraBadge({
   userId,
   size = 16,
   showUsers = false,
+  rank: given,
 }: {
   userId: number;
   size?: number;
   showUsers?: boolean;
+  rank?: Rank;
 }) {
   const { profiles } = useFlora();
-  if (userId === FLORA_OWNER_ID) {
-    const label = 'Flora owner and lead developer';
-    return (
-      <img
-        className="flora-badge"
-        src="/logo-gold.png"
-        width={size}
-        height={size}
-        alt={label}
-        title={label}
-      />
-    );
-  }
-  if (showUsers && profiles.get(userId)) {
-    return (
-      <img
-        className="flora-badge"
-        src="/logo.png"
-        width={size}
-        height={size}
-        alt="Uses Flora"
-        title="Uses Flora"
-      />
-    );
-  }
-  return null;
+  const profile = profiles.get(userId);
+  const rank: Rank | undefined =
+    userId === FLORA_OWNER_ID ? 'owner' : (given ?? (profile ? (profile.rank ?? 'member') : undefined));
+  if (!rank || (rank === 'member' && !showUsers)) return null;
+  const info = rankInfo(rank);
+  const label = rank === 'owner' ? 'Flora owner and lead developer' : `Flora ${info.label}`;
+  return (
+    <img
+      className="flora-badge"
+      src={rank === 'beta' ? '/logo-gold.png' : '/logo.png'}
+      width={size}
+      height={size}
+      alt={label}
+      title={label}
+      style={rank === 'owner' || rank === 'beta' ? undefined : { filter: logoFilter(info.color) }}
+    />
+  );
 }
 
 /** Someone's Flora status as plain text, for after a name in a tight list. */

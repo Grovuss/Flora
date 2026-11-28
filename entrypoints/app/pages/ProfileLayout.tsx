@@ -622,7 +622,7 @@ export function rarity(percent: number | undefined): string | undefined {
 }
 
 /** What you can pin in each section, from your own account. */
-async function choicesFor(type: SectionType, userId: number): Promise<Choice[]> {
+export async function choicesFor(type: SectionType, userId: number): Promise<Choice[]> {
   switch (type) {
     case 'favoriteGames':
     case 'rotation': {
@@ -726,7 +726,7 @@ const BANDS: { id: RarityBand; label: string; test: (p: number) => boolean }[] =
   }),
 ];
 
-function Picker({
+export function Picker({
   type,
   userId,
   picked,

@@ -493,7 +493,10 @@ export function Settings() {
         <div className="setting">
           <div className="setting-text">
             <span className="setting-label">Flora {version}</span>
-            <span className="setting-help">Not affiliated with Roblox Corporation.</span>
+            <span className="setting-help">
+              Turning Roblox into the social platform it wishes it was. Not affiliated with Roblox
+              Corporation.
+            </span>
           </div>
         </div>
       </section>

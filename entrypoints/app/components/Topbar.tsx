@@ -3,7 +3,9 @@ import { useChatWatch } from '../chatWatch';
 import { getHeadshots, getInbox, getRobux, robloxUrl, type UserSummary } from '@/utils/roblox';
 import { formatCompact, formatNumber } from '../format';
 import { useAsync } from '../hooks';
-import { SETTINGS_PATH, sectionOf, to } from '../router';
+import { NOTIFICATIONS_PATH, SETTINGS_PATH, SOCIAL_PATH, sectionOf, to } from '../router';
+import { useSocialWatch } from '../socialWatch';
+import { useFlora } from '../flora';
 import { CartButton } from '../cart';
 import { Avatar } from './Avatar';
 import { Icon } from './Icon';
@@ -18,6 +20,7 @@ export const TABS: Record<
 > = {
   'tab:home': { section: 'home', label: 'Home', href: to('/home') },
   'tab:discover': { section: 'discover', label: 'Games', href: to('/charts') },
+  'tab:social': { section: 'social', label: 'Social', href: to(SOCIAL_PATH) },
   'tab:avatar': { section: 'avatar', label: 'Avatar', href: to('/my/avatar') },
   'tab:catalog': { section: 'catalog', label: 'Marketplace', href: to('/catalog') },
   'tab:create': {
@@ -33,6 +36,7 @@ export const TABS: Record<
 export const TOPBAR_LABELS: Record<TopbarItem, string> = {
   ...Object.fromEntries(Object.entries(TABS).map(([id, t]) => [id, t.label])),
   search: 'Search',
+  notifications: 'Social notifications',
   requests: 'Friends & requests',
   mail: 'Messages',
   trades: 'Trade offers',
@@ -95,7 +99,7 @@ function InboxLink({
   count,
   href,
 }: {
-  icon: 'friend-add' | 'mail' | 'trade';
+  icon: 'friend-add' | 'mail' | 'trade' | 'bell';
   label: string;
   count: number | null;
   href: string;
@@ -181,6 +185,8 @@ export function Topbar({
   const editing = useTopbarEditing();
   const drag = useBarDrag(TOPBAR_LABELS);
   const chatUnread = useChatWatch().unread;
+  const socialUnseen = useSocialWatch().unseen;
+  const flora = useFlora().session;
   const inbox = useLive(() => (me ? getInbox() : Promise.resolve(null)), me?.id);
 
   const item = (id: TopbarItem) => {
@@ -200,6 +206,17 @@ export function Topbar({
     switch (id) {
       case 'search':
         return <SearchBox path={path} />;
+      case 'notifications':
+        return (
+          (flora || editing) && (
+            <InboxLink
+              icon="bell"
+              label="Mentions and replies"
+              count={socialUnseen}
+              href={to(NOTIFICATIONS_PATH)}
+            />
+          )
+        );
       case 'requests':
         return (
           (inbox || editing) && (

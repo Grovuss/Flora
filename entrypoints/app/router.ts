@@ -25,6 +25,7 @@ export type Route =
   | { name: 'pass'; id: number }
   | { name: 'event'; id: string }
   | { name: 'myInventory' }
+  | { name: 'social'; view: SocialView }
   | { name: 'soon'; title: string };
 
 /**
@@ -65,9 +66,58 @@ function communityView(fullPath: string): CommunityView {
 
 /** Flora's own pages live under /flora so they never clash with roblox.com paths. */
 export const SETTINGS_PATH = '/flora/settings';
+export const SOCIAL_PATH = '/flora/social';
+export const postPath = (id: number) => `${SOCIAL_PATH}/post/${id}`;
+export const socialUserPath = (userId: number) => `${SOCIAL_PATH}/user/${userId}`;
+export const tagPath = (tag: string) => `${SOCIAL_PATH}/tag/${encodeURIComponent(tag.toLowerCase())}`;
+export const NOTIFICATIONS_PATH = `${SOCIAL_PATH}/notifications`;
+export const RULES_PATH = `${SOCIAL_PATH}/rules`;
+export const STAFF_PATH = `${SOCIAL_PATH}/staff`;
+export const MUTED_PATH = `${SOCIAL_PATH}/muted`;
+export const socialSearchPath = (q = '') => `${SOCIAL_PATH}/search${q ? `/${encodeURIComponent(q)}` : ''}`;
+export const quotesPath = (id: number) => `${SOCIAL_PATH}/post/${id}/quotes`;
+
+/** The pages inside Social. */
+export type SocialView =
+  | { page: 'feed' }
+  | { page: 'post'; id: number }
+  | { page: 'quotes'; id: number }
+  | { page: 'search'; q: string }
+  | { page: 'muted' }
+  | { page: 'user'; id: number }
+  | { page: 'tag'; tag: string }
+  | { page: 'notifications' }
+  | { page: 'rules' }
+  | { page: 'staff' };
+
+function socialView(parts: string[], lower: string[]): SocialView {
+  const id = /^\d+$/.test(parts[3] ?? '') ? Number(parts[3]) : null;
+  if (lower[2] === 'post' && id) return lower[4] === 'quotes' ? { page: 'quotes', id } : { page: 'post', id };
+  if (lower[2] === 'search') {
+    try {
+      return { page: 'search', q: parts[3] ? decodeURIComponent(parts.slice(3).join('/')) : '' };
+    } catch {
+      return { page: 'search', q: '' };
+    }
+  }
+  if (lower[2] === 'muted') return { page: 'muted' };
+  if (lower[2] === 'user' && id) return { page: 'user', id };
+  if (lower[2] === 'tag' && parts[3]) {
+    try {
+      return { page: 'tag', tag: decodeURIComponent(parts[3]).replace(/^#/, '').toLowerCase() };
+    } catch {
+      return { page: 'feed' };
+    }
+  }
+  if (lower[2] === 'notifications') return { page: 'notifications' };
+  if (lower[2] === 'rules') return { page: 'rules' };
+  if (lower[2] === 'staff') return { page: 'staff' };
+  return { page: 'feed' };
+}
 
 export const PROFILE_TABS = [
   'about',
+  'social',
   'creations',
   'badges',
   'groups',
@@ -127,6 +177,8 @@ export function parseRoute(fullPath: string): Route {
 
   if (lower.length === 0 || lower[0] === 'home') return { name: 'home' };
   if (lower[0] === 'flora' && lower[1] === 'settings') return { name: 'settings' };
+  if (lower[0] === 'flora' && lower[1] === 'social')
+    return { name: 'social', view: socialView(parts, lower) };
   if (lower[0] === 'games' && isId(parts[1])) return { name: 'game', placeId: Number(parts[1]) };
   if (lower[0] === 'users' && isId(parts[1])) {
     const tab = profileTab(lower[2]);
@@ -231,5 +283,6 @@ export function sectionOf(path: string): string {
   if (lower.startsWith('/my/messages') || lower.startsWith('/messages') || lower.startsWith('/chat'))
     return 'messages';
   if (lower.startsWith(SETTINGS_PATH)) return 'settings';
+  if (lower.startsWith(SOCIAL_PATH)) return 'social';
   return '';
 }

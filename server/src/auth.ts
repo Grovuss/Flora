@@ -1,4 +1,6 @@
 import { HttpError, type Env, type User, type Visibility } from './env';
+import { wipeLikes, wipePosts } from './posts';
+import { rankOf } from './ranks';
 
 const ROBLOX = 'https://apis.roblox.com/oauth/v1';
 const SESSION_DAYS = 90;
@@ -102,6 +104,8 @@ interface UserRow {
   visibility: Visibility;
   last_seen_at: number;
   background_id: number | null;
+  rank: string | null;
+  rules_version: number | null;
 }
 
 const toUser = (r: UserRow): User => ({
@@ -110,6 +114,8 @@ const toUser = (r: UserRow): User => ({
   displayName: r.display_name,
   visibility: r.visibility,
   backgroundId: r.background_id ?? null,
+  rank: rankOf(r.id, r.rank),
+  rulesVersion: r.rules_version ?? 0,
 });
 
 export async function getUser(env: Env, id: number) {
@@ -142,9 +148,13 @@ export async function signOut(env: Env, token: string) {
 }
 
 export async function deleteUser(env: Env, id: number) {
-  await env.DB.batch(
-    ['statuses', 'friend_lists', 'sessions']
-      .map((t) => env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(id))
-      .concat(env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(id)),
-  );
+  // Posting bans and the staff log stay on purpose: deleting your account doesn't lift a ban.
+  await env.DB.batch([
+    ...wipeLikes(env, id),
+    ...wipePosts(env, id),
+    ...['statuses', 'friend_lists', 'sessions'].map((t) =>
+      env.DB.prepare(`DELETE FROM ${t} WHERE user_id = ?1`).bind(id),
+    ),
+    env.DB.prepare('DELETE FROM users WHERE id = ?1').bind(id),
+  ]);
 }

@@ -14,7 +14,7 @@ export default defineConfig({
   manifest: ({ browser }) => ({
     ...(browser === 'chrome' ? { key: CHROME_KEY } : {}),
     name: 'Flora',
-    description: 'A new home for Roblox.',
+    description: 'Turning Roblox into the social platform it wishes it was.',
     permissions: ['declarativeNetRequest', 'storage'],
     // rbxcdn.com serves the 3D model files the item cache stores.
     // flora-api is Flora's own server (statuses and other social features).

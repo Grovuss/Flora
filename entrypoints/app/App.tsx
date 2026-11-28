@@ -18,6 +18,7 @@ import { Game } from './pages/Game';
 import { Messages } from './pages/Messages';
 import { Chat } from './pages/Chat';
 import { ChatWatchProvider } from './chatWatch';
+import { SocialWatchProvider } from './socialWatch';
 import { Marketplace } from './pages/Marketplace';
 import { Item } from './pages/Item';
 import { Avatar } from './pages/Avatar';
@@ -29,6 +30,8 @@ import { Home } from './pages/Home';
 import { Profile } from './pages/Profile';
 import { Search } from './pages/Search';
 import { Settings } from './pages/Settings';
+import { Social } from './pages/Social';
+import { SignInBanner } from './components/FloraSignIn';
 import { useRoute } from './router';
 
 const COLLAPSE_KEY = 'flora.sidebarCollapsed';
@@ -135,6 +138,8 @@ export function App() {
         ) : (
           <ComingSoon title="Inventory" path={path} />
         );
+      case 'social':
+        return <Social view={route.view} />;
       case 'soon':
         return <ComingSoon title={route.title} path={path} />;
     }
@@ -144,25 +149,30 @@ export function App() {
     <FriendsProvider me={meValue}>
       <ChatWatchProvider me={meValue}>
         <FloraProvider>
-          <CartProvider me={meValue}>
-            <div
-              className={`shell${hasSidebar ? '' : ' no-sidebar'}${collapsed ? ' sidebar-collapsed' : ''}`}
-            >
-              {hasSidebar && <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />}
-              <div className="center">
-                <Topbar
-                  path={path}
-                  me={meValue}
-                  showBrand={!hasSidebar}
-                  sidebar={hasSidebar ? { collapsed, onToggle: toggleCollapsed } : undefined}
-                />
-                <main className="page">
-                  <ErrorBoundary resetKey={path}>{page()}</ErrorBoundary>
-                </main>
+          <SocialWatchProvider
+            onNotificationsPage={route.name === 'social' && route.view.page === 'notifications'}
+          >
+            <CartProvider me={meValue}>
+              <div
+                className={`shell${hasSidebar ? '' : ' no-sidebar'}${collapsed ? ' sidebar-collapsed' : ''}`}
+              >
+                {hasSidebar && <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />}
+                <div className="center">
+                  <Topbar
+                    path={path}
+                    me={meValue}
+                    showBrand={!hasSidebar}
+                    sidebar={hasSidebar ? { collapsed, onToggle: toggleCollapsed } : undefined}
+                  />
+                  {meValue && route.name !== 'social' && <SignInBanner />}
+                  <main className="page">
+                    <ErrorBoundary resetKey={path}>{page()}</ErrorBoundary>
+                  </main>
+                </div>
               </div>
-            </div>
-            <LaunchToast />
-          </CartProvider>
+              <LaunchToast />
+            </CartProvider>
+          </SocialWatchProvider>
         </FloraProvider>
       </ChatWatchProvider>
     </FriendsProvider>

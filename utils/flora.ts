@@ -21,6 +21,38 @@ const SESSION_KEY = 'flora.session';
 
 export type Visibility = 'everyone' | 'friends' | 'nobody';
 
+/** Flora ranks, highest first, with their names and colors. Matches the server. */
+export const RANKS = [
+  { id: 'owner', label: 'Owner', color: '#E6B85C' },
+  { id: 'admin', label: 'Administrator', color: '#E05B67' },
+  { id: 'moderator', label: 'Moderator', color: '#E58B63' },
+  { id: 'developer', label: 'Developer', color: '#58B9D8' },
+  { id: 'beta', label: 'Beta Tester', color: '#6495ED' },
+  { id: 'bughunter', label: 'Bug Hunter', color: '#F08C46' },
+  { id: 'member', label: 'Member', color: '#9AA39B' },
+] as const;
+export type Rank = (typeof RANKS)[number]['id'];
+export const rankInfo = (rank: Rank | undefined) =>
+  RANKS.find((r) => r.id === rank) ?? RANKS[RANKS.length - 1];
+
+const power = (r: Rank | undefined) => (r ? RANKS.length - RANKS.findIndex((x) => x.id === r) : 0);
+
+/** Staff: the ranks that can ban and remove posts. */
+export const isStaff = (r: Rank | undefined) => r === 'owner' || r === 'admin' || r === 'moderator';
+
+/**
+ * Can someone ranked `mine` moderate someone ranked `theirs`? Only for showing
+ * the right buttons: the server checks again on every request.
+ */
+export const outranks = (mine: Rank | undefined, theirs: Rank | undefined) =>
+  isStaff(mine) && theirs !== 'owner' && power(mine) > power(theirs ?? 'member');
+
+/** Ranks someone ranked `mine` may give: everything below their own (never owner). */
+export const givableRanks = (mine: Rank | undefined): Rank[] =>
+  mine === 'owner' || mine === 'admin'
+    ? RANKS.filter((r) => r.id !== 'owner' && power(r.id) < power(mine)).map((r) => r.id)
+    : [];
+
 export interface FloraUser {
   id: number;
   username: string;
@@ -28,6 +60,12 @@ export interface FloraUser {
   visibility: Visibility;
   /** Roblox Image or Decal ID shown behind your profile. */
   backgroundId: number | null;
+  /** Older sessions saved before ranks leave it out. */
+  rank?: Rank;
+  /** When you may post on Social again; null or missing when you can now. */
+  postingBannedUntil?: number | null;
+  /** The Social rules version you agreed to (0 or missing: not yet). */
+  rulesVersion?: number;
 }
 
 /** What Flora adds to someone's Roblox profile. Only people who use Flora have one. */
@@ -36,6 +74,8 @@ export interface FloraProfile {
   backgroundId: number | null;
   /** Their Overview sections, or null for the default. Older servers leave it out. */
   layout?: ProfileSection[] | null;
+  /** Their Flora rank. Older servers leave it out. */
+  rank?: Rank;
 }
 
 /** Section types and how many things each can pin (0: it fills itself). Matches the server. */
@@ -202,7 +242,7 @@ export async function deleteFloraAccount() {
 
 /* ---------- API ---------- */
 
-async function call<T = unknown>(
+export async function call<T = unknown>(
   path: string,
   {
     method = 'GET',
@@ -236,7 +276,8 @@ async function call<T = unknown>(
 export async function refreshMe() {
   const { user } = await call<{ user: FloraUser }>('/me');
   const s = await getSession();
-  if (s) await saveSession({ ...s, user });
+  // Saving tells every open page the session changed, so only do it when something did.
+  if (s && JSON.stringify(s.user) !== JSON.stringify(user)) await saveSession({ ...s, user });
   return user;
 }
 
@@ -299,6 +340,34 @@ export async function setBackground(backgroundId: number | null) {
   if (s) await saveSession({ ...s, user: { ...s.user, backgroundId: r.backgroundId } });
   return r.backgroundId;
 }
+
+/* ---------- Staff tools (the server checks every one) ---------- */
+
+export interface StaffInfo {
+  rank: Rank;
+  bannedUntil: number | null;
+  permanent: boolean;
+  posts: number;
+  canModerate: boolean;
+  canRank: boolean;
+  log: { actorId: number; actorName: string | null; action: string; detail: unknown; at: number }[];
+}
+
+export const getStaffInfo = (userId: number) => call<StaffInfo>(`/users/${userId}/staff`);
+
+/** Gives someone a Flora rank (owner and admins, below their own). */
+export const setRank = (userId: number, rank: Rank) =>
+  call<{ rank: Rank }>(`/users/${userId}/rank`, { method: 'PUT', body: { rank } }).then((r) => r.rank);
+
+/** Bans someone from posting for `days` (1, 3, 7 or 30), or until lifted with null. */
+export const banFromPosting = (userId: number, days: 1 | 3 | 7 | 30 | null) =>
+  call<{ bannedUntil: number }>(`/users/${userId}/ban`, { method: 'PUT', body: { days } });
+
+export const liftPostingBan = (userId: number) => call(`/users/${userId}/ban`, { method: 'DELETE' });
+
+/** Removes every post, reply and repost someone made. */
+export const deleteAllPosts = (userId: number) =>
+  call<{ deleted: number }>(`/users/${userId}/posts`, { method: 'DELETE' });
 
 /** Saves your profile layout; null goes back to the default. */
 export async function setLayout(layout: ProfileSection[] | null) {
@@ -396,7 +465,17 @@ export interface LiveConnection {
  * Opens the live connection and keeps it open, reconnecting with backoff.
  * `onStatus` gets every change for the people you watch (and yourself).
  */
-export function live(onStatus: (userId: number, status: FloraStatus | null) => void): LiveConnection {
+export interface PostEvent {
+  id: number;
+  userId: number;
+  replyTo: number | null;
+}
+
+export function live(
+  onStatus: (userId: number, status: FloraStatus | null) => void,
+  onPost?: (post: PostEvent) => void,
+  onNotify?: () => void,
+): LiveConnection {
   let ws: WebSocket | null = null;
   let watching: number[] = [];
   let closed = false;
@@ -420,8 +499,17 @@ export function live(onStatus: (userId: number, status: FloraStatus | null) => v
     ws.onmessage = (e) => {
       if (typeof e.data !== 'string' || e.data === 'pong') return;
       try {
-        const msg = JSON.parse(e.data) as { type: string; userId?: number; status?: FloraStatus | null };
+        const msg = JSON.parse(e.data) as {
+          type: string;
+          id?: number;
+          userId?: number;
+          replyTo?: number | null;
+          status?: FloraStatus | null;
+        };
         if (msg.type === 'status' && msg.userId) onStatus(msg.userId, msg.status ?? null);
+        if (msg.type === 'notification') onNotify?.();
+        if (msg.type === 'post' && msg.id && msg.userId)
+          onPost?.({ id: msg.id, userId: msg.userId, replyTo: msg.replyTo ?? null });
       } catch {
         // Ignore anything that isn't ours.
       }

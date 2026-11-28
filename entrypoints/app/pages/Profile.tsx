@@ -37,9 +37,12 @@ import {
   usePeople,
 } from './ProfileTabs';
 import { ProfileOverview } from './ProfileLayout';
+import { ProfileSocial } from './Social';
+import { StaffTools } from '../components/StaffTools';
 
 const TAB_LABEL: Record<ProfileTab, string> = {
   about: 'Overview',
+  social: 'Social',
   creations: 'Creations',
   badges: 'Badges',
   groups: 'Groups',
@@ -154,12 +157,15 @@ export function Profile({
     if (focus) tabRefs.current[next]?.focus();
   };
 
+  // Social only shows for people who use Flora (or when a link opened it directly).
+  const tabs = PROFILE_TABS.filter((t) => t !== 'social' || !!flora || tab === 'social');
+
   const onTabKey = (e: KeyboardEvent) => {
-    const i = PROFILE_TABS.indexOf(tab);
+    const i = tabs.indexOf(tab);
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (!step) return;
     e.preventDefault();
-    selectTab(PROFILE_TABS[(i + step + PROFILE_TABS.length) % PROFILE_TABS.length], true);
+    selectTab(tabs[(i + step + tabs.length) % tabs.length], true);
   };
 
   const seeAllFriends = () => {
@@ -262,7 +268,10 @@ export function Profile({
                   </button>
                 )
               ) : me ? (
-                <ProfileActions myId={me.id} userId={userId} name={data.user.displayName} />
+                <>
+                  <ProfileActions myId={me.id} userId={userId} name={data.user.displayName} />
+                  {flora && <StaffTools userId={userId} name={data.user.displayName} rank={flora.rank} />}
+                </>
               ) : (
                 <a className="button button-quiet" href={robloxUrl(path)}>
                   View on Roblox
@@ -331,7 +340,7 @@ export function Profile({
 
           <div className="profile-main">
             <div className="tabs" role="tablist" aria-label="Profile sections" onKeyDown={onTabKey}>
-              {PROFILE_TABS.map((t) => (
+              {tabs.map((t) => (
                 <button
                   key={t}
                   ref={(el) => {
@@ -367,6 +376,7 @@ export function Profile({
                   }
                 />
               )}
+              {tab === 'social' && <ProfileSocial userId={userId} usesFlora={flora} />}
               {tab === 'creations' && <CreationsTab userId={userId} />}
               {tab === 'favorites' && <FavoritesTab userId={userId} />}
               {tab === 'groups' && <GroupsTab userId={userId} />}

@@ -1,6 +1,7 @@
 import { HttpError, type Env, type Status, type User, type Visibility } from './env';
 import { readLayout, type Section } from './layout';
 import { cleanIds, mutualFriends } from './social';
+import { rankOf, type Rank } from './ranks';
 
 const MAX_LOOKUP = 200;
 const CHUNK = 90;
@@ -14,6 +15,7 @@ export interface FloraProfile {
   backgroundId: number | null;
   /** Their Overview sections, or null for Flora's default. */
   layout: Section[] | null;
+  rank: Rank;
 }
 
 interface Row {
@@ -21,6 +23,7 @@ interface Row {
   visibility: Visibility;
   background_id: number | null;
   layout: string | null;
+  rank: string | null;
   text: string | null;
   emoji: string | null;
   expires_at: number | null;
@@ -39,7 +42,7 @@ export async function getProfiles(env: Env, viewer: User | null, body: unknown) 
     const part = ids.slice(i, i + CHUNK);
     const marks = part.map((_, j) => `?${j + 2}`).join(',');
     const { results } = await env.DB.prepare(
-      `SELECT u.id, u.visibility, u.background_id, u.layout, s.text, s.emoji, s.expires_at, s.updated_at
+      `SELECT u.id, u.visibility, u.background_id, u.layout, u.rank, s.text, s.emoji, s.expires_at, s.updated_at
        FROM users u LEFT JOIN statuses s ON s.user_id = u.id AND (s.expires_at IS NULL OR s.expires_at > ?1)
        WHERE u.id IN (${marks})`,
     )
@@ -61,6 +64,7 @@ export async function getProfiles(env: Env, viewer: User | null, body: unknown) 
     profiles[r.id] = {
       backgroundId: r.background_id,
       layout: readLayout(r.layout),
+      rank: rankOf(r.id, r.rank),
       status:
         canSee && r.text != null
           ? { text: r.text, emoji: r.emoji, expiresAt: r.expires_at, updatedAt: r.updated_at ?? 0 }

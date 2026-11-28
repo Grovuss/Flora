@@ -1,4 +1,5 @@
 import type { Hub } from './hub';
+import type { Rank } from './ranks';
 
 export interface Env {
   DB: D1Database;
@@ -17,6 +18,9 @@ export interface User {
   displayName: string;
   visibility: Visibility;
   backgroundId: number | null;
+  rank: Rank;
+  /** The Social rules version they agreed to (0: none). */
+  rulesVersion: number;
 }
 
 export interface Status {

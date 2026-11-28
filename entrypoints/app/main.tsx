@@ -11,6 +11,7 @@ import './styles/layout.css';
 import './styles/avatar.css';
 import './styles/communities.css';
 import './styles/pages.css';
+import './styles/social.css';
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { applyPrefs } from './prefs';

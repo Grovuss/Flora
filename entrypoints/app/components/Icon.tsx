@@ -135,12 +135,85 @@ const PATHS = {
     </>
   ),
   chat: <path d="M4 5h16v11H9l-5 4z" />,
+  reply: <path d="M4 5h16v11H9l-5 4z" />,
+  close: <path d="M6 6l12 12M18 6 6 18" />,
+  heart: (
+    <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.5 15.4 12 20 12 20z" />
+  ),
+  repost: (
+    <>
+      <path d="M7 4 4 7l3 3" />
+      <path d="M4 7h11a4 4 0 0 1 4 4v1" />
+      <path d="m17 20 3-3-3-3" />
+      <path d="M20 17H9a4 4 0 0 1-4-4v-1" />
+    </>
+  ),
+  trash: (
+    <>
+      <path d="M4 7h16" />
+      <path d="M9 7V4h6v3" />
+      <path d="M6 7l1 13h10l1-13" />
+    </>
+  ),
   pin: (
     <>
       <path d="M9 4h6l-1 6 3 3v2H7v-2l3-3z" />
       <path d="M12 15v6" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+      <path d="M10 21h4" />
+    </>
+  ),
+  flag: (
+    <>
+      <path d="M5 21V4" />
+      <path d="M5 4h11l-2 4 2 4H5" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m4 18 5-5 4 4 3-3 4 4" />
+    </>
+  ),
+  attach: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="2" />
+      <rect x="13" y="3" width="8" height="8" rx="2" />
+      <rect x="3" y="13" width="8" height="8" rx="2" />
+      <path d="M17 14v6M14 17h6" />
+    </>
+  ),
+  more: (
+    <>
+      <circle cx="5" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.4" fill="currentColor" />
+    </>
+  ),
+  quote: (
+    <>
+      <path d="M4 5h16v11H9l-5 4z" />
+      <path d="M9 9.5h6M9 12.5h4" />
+    </>
+  ),
+  mute: (
+    <>
+      <path d="M4 9h3l5-4v14l-5-4H4z" />
+      <path d="m16 9 5 6M21 9l-5 6" />
+    </>
+  ),
+  block: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m6 6 12 12" />
+    </>
+  ),
+  shield: <path d="M12 3 5 6v5c0 4.4 3 8.3 7 10 4-1.7 7-5.6 7-10V6z" />,
   verified: (
     <>
       <circle cx="12" cy="12" r="10" fill="currentColor" stroke="none" />

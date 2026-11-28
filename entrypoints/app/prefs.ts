@@ -29,6 +29,7 @@ export const DEFAULT_STATUS_COLORS: Record<StatusKind, string> = {
 export const TOPBAR_ITEMS = [
   'tab:home',
   'tab:discover',
+  'tab:social',
   'tab:avatar',
   'tab:catalog',
   'tab:create',
@@ -36,6 +37,7 @@ export const TOPBAR_ITEMS = [
   'search',
   'back',
   'forward',
+  'notifications',
   'requests',
   'mail',
   'trades',
@@ -52,7 +54,8 @@ export type BarSlot = TopbarItem | Spacer;
 export const SPACER_MIN = 8;
 export const SPACER_MAX = 600;
 export const isSpacer = (s: string): s is Spacer => s.startsWith('spacer:');
-export const newSpacer = (): Spacer => `spacer:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+export const newSpacer = (): Spacer =>
+  `spacer:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 /** The top bar, left to right, plus what's hidden. */
 export interface TopbarLayout {
@@ -69,12 +72,14 @@ export const DEFAULT_TOPBAR: TopbarLayout = {
   bar: [
     'tab:home',
     'tab:discover',
+    'tab:social',
     'tab:avatar',
     'tab:catalog',
     'tab:create',
     'spacer:a',
     'search',
     'spacer:b',
+    'notifications',
     'requests',
     'mail',
     'trades',
@@ -142,12 +147,19 @@ const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{
  */
 function cleanTopbar(raw: unknown, robuxHidden: boolean): TopbarLayout {
   const src = (raw && typeof raw === 'object' ? raw : null) as Record<string, unknown> | null;
-  const list = (v: unknown) => (Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : []);
+  const list = (v: unknown) =>
+    Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === 'string') : [];
   let bar: string[];
   if (src && Array.isArray(src.bar)) bar = list(src.bar);
   else if (src && ('start' in src || 'end' in src)) {
     const center = list(src.center);
-    bar = [...list(src.start), 'spacer:a', ...center, ...(center.length ? ['spacer:b'] : []), ...list(src.end)];
+    bar = [
+      ...list(src.start),
+      'spacer:a',
+      ...center,
+      ...(center.length ? ['spacer:b'] : []),
+      ...list(src.end),
+    ];
   } else bar = [...DEFAULT_TOPBAR.bar];
 
   const out: TopbarLayout = { bar: [], hidden: [] };
@@ -173,13 +185,31 @@ function cleanTopbar(raw: unknown, robuxHidden: boolean): TopbarLayout {
       out.hidden.push(item);
       continue;
     }
-    // New items land where they would by default: before the account menu, not after it.
-    const at = out.bar.indexOf('account');
+    // A new tab goes right after the tab it follows by default, so it sits with the others.
+    if (item.startsWith('tab:')) {
+      const order = DEFAULT_TOPBAR.bar;
+      const before = order
+        .slice(0, order.indexOf(item))
+        .reverse()
+        .find((x) => out.bar.includes(x));
+      if (before) {
+        out.bar.splice(out.bar.indexOf(before) + 1, 0, item);
+        continue;
+      }
+    }
+    // Other new items go just before the item that follows them by default (or the account menu).
+    const order = DEFAULT_TOPBAR.bar;
+    const after = order.slice(order.indexOf(item) + 1).find((x) => !isSpacer(x) && out.bar.includes(x));
+    const at = out.bar.indexOf(after ?? 'account');
     if (at >= 0) out.bar.splice(at, 0, item);
     else out.bar.push(item);
   }
   for (const item of DEFAULT_TOPBAR.hidden) if (!seen.has(item) && !fresh) out.hidden.push(item);
-  if (fresh) return { bar: [...DEFAULT_TOPBAR.bar], hidden: robuxHidden ? [...DEFAULT_TOPBAR.hidden, 'robux'] : [...DEFAULT_TOPBAR.hidden] };
+  if (fresh)
+    return {
+      bar: [...DEFAULT_TOPBAR.bar],
+      hidden: robuxHidden ? [...DEFAULT_TOPBAR.hidden, 'robux'] : [...DEFAULT_TOPBAR.hidden],
+    };
   const sizes = (src?.sizes && typeof src.sizes === 'object' ? src.sizes : {}) as Record<string, unknown>;
   out.sizes = Object.fromEntries(
     out.bar.flatMap((s) => {
@@ -231,7 +261,14 @@ function rgb(hex: string): [number, number, number] {
 }
 
 const toHex = (c: [number, number, number]) =>
-  '#' + c.map((v) => Math.round(Math.min(255, Math.max(0, v))).toString(16).padStart(2, '0')).join('');
+  '#' +
+  c
+    .map((v) =>
+      Math.round(Math.min(255, Math.max(0, v)))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('');
 
 /** Blend toward another color; t = 0 keeps the color, 1 becomes the other. */
 const mix = (hex: string, other: string, t: number) => {
@@ -338,7 +375,8 @@ const PRESET_ACCENTS: Record<string, string> = {
 };
 
 /** The accent color in use, as hex. */
-export const currentAccent = (p: Prefs) => (p.accent === 'custom' ? p.customAccent : PRESET_ACCENTS[p.accent]);
+export const currentAccent = (p: Prefs) =>
+  p.accent === 'custom' ? p.customAccent : PRESET_ACCENTS[p.accent];
 
 function apply(p: Prefs) {
   const el = document.documentElement;
